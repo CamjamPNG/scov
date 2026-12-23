@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: Run a tiny cache check or build the full pinned browser
+        description: Select a cache probe, upstream build or experimental Scov sidebar
         type: choice
-        options: [probe, build]
+        options: [probe, build, scov-sidebar]
         default: probe
 permissions:
   contents: read
@@ -27,7 +27,7 @@ jobs:
           used=$(gh api "repos/$GITHUB_REPOSITORY/actions/cache/usage" --jq .active_caches_size_in_bytes)
           [[ "$used" =~ ^[0-9]+$ ]]
           reserve=100000000
-          if [[ "$MODE" == build ]]; then reserve=4700000000; fi
+          if [[ "$MODE" != probe ]]; then reserve=4700000000; fi
           if (( used + reserve > 9900000000 )); then
             echo 'Insufficient free cache allowance for cold workers'
             exit 1
@@ -43,7 +43,7 @@ jobs:
     with:
       stage: 0
       shard: ${{ matrix.shard }}
-      acceleration: ${{ inputs.mode }}
+      acceleration: ${{ inputs.mode == 'probe' && 'probe' || 'build' }}
       from_artifact: false
       compile_jobs: '4'
 
@@ -59,13 +59,14 @@ jobs:
 
   stage1:
     needs: workers
-    if: inputs.mode == 'build'
+    if: inputs.mode != 'probe'
     uses: ./.github/workflows/scov-cloud-stage.yml
     with:
       stage: 1
       from_artifact: false
       compile_jobs: '4'
       acceleration: build
+      sidebar: ${{ inputs.mode == 'scov-sidebar' }}
   stage2:
     needs: stage1
     if: needs.stage1.outputs.finished == 'false'
@@ -75,6 +76,7 @@ jobs:
       from_artifact: true
       compile_jobs: '4'
       acceleration: build
+      sidebar: ${{ inputs.mode == 'scov-sidebar' }}
   stage3:
     needs: stage2
     if: needs.stage2.outputs.finished == 'false'
@@ -84,6 +86,7 @@ jobs:
       from_artifact: true
       compile_jobs: '4'
       acceleration: build
+      sidebar: ${{ inputs.mode == 'scov-sidebar' }}
   stage4:
     needs: stage3
     if: needs.stage3.outputs.finished == 'false'
@@ -93,6 +96,7 @@ jobs:
       from_artifact: true
       compile_jobs: '4'
       acceleration: build
+      sidebar: ${{ inputs.mode == 'scov-sidebar' }}
   stage5:
     needs: stage4
     if: needs.stage4.outputs.finished == 'false'
@@ -102,6 +106,7 @@ jobs:
       from_artifact: true
       compile_jobs: '4'
       acceleration: build
+      sidebar: ${{ inputs.mode == 'scov-sidebar' }}
   stage6:
     needs: stage5
     if: needs.stage5.outputs.finished == 'false'
@@ -111,6 +116,7 @@ jobs:
       from_artifact: true
       compile_jobs: '4'
       acceleration: build
+      sidebar: ${{ inputs.mode == 'scov-sidebar' }}
   stage7:
     needs: stage6
     if: needs.stage6.outputs.finished == 'false'
@@ -120,6 +126,7 @@ jobs:
       from_artifact: true
       compile_jobs: '4'
       acceleration: build
+      sidebar: ${{ inputs.mode == 'scov-sidebar' }}
   stage8:
     needs: stage7
     if: needs.stage7.outputs.finished == 'false'
@@ -129,6 +136,7 @@ jobs:
       from_artifact: true
       compile_jobs: '4'
       acceleration: build
+      sidebar: ${{ inputs.mode == 'scov-sidebar' }}
   stage9:
     needs: stage8
     if: needs.stage8.outputs.finished == 'false'
@@ -138,6 +146,7 @@ jobs:
       from_artifact: true
       compile_jobs: '4'
       acceleration: build
+      sidebar: ${{ inputs.mode == 'scov-sidebar' }}
   stage10:
     needs: stage9
     if: needs.stage9.outputs.finished == 'false'
@@ -147,6 +156,7 @@ jobs:
       from_artifact: true
       compile_jobs: '4'
       acceleration: build
+      sidebar: ${{ inputs.mode == 'scov-sidebar' }}
   stage11:
     needs: stage10
     if: needs.stage10.outputs.finished == 'false'
@@ -156,6 +166,7 @@ jobs:
       from_artifact: true
       compile_jobs: '4'
       acceleration: build
+      sidebar: ${{ inputs.mode == 'scov-sidebar' }}
   stage12:
     needs: stage11
     if: needs.stage11.outputs.finished == 'false'
@@ -165,6 +176,7 @@ jobs:
       from_artifact: true
       compile_jobs: '4'
       acceleration: build
+      sidebar: ${{ inputs.mode == 'scov-sidebar' }}
   exhausted:
     needs: stage12
     if: needs.stage12.outputs.finished == 'false'

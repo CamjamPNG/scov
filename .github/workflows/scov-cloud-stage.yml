@@ -3,6 +3,9 @@ name: Scov cloud build stage (reusable)
 on:
   workflow_call:
     inputs:
+      sidebar:
+        type: boolean
+        default: false
       acceleration:
         type: string
         default: 'off'
@@ -188,6 +191,7 @@ jobs:
           COMPILE_JOBS: ${{ inputs.compile_jobs }}
         run: |
           $workerArgs = @()
+          if ('${{ inputs.sidebar }}' -eq 'true') { $workerArgs += '--scov-sidebar' }
           if ($env:SHARD -ne 'all') { $workerArgs = @('--shard', $env:SHARD) }
           python tools/ci/cloud_stage.py run @workerArgs --build-root $env:BUILD_ROOT --started-at $env:JOB_STARTED --jobs $env:COMPILE_JOBS --budget-hours $env:STAGE_BUDGET_HOURS
           $code = $LASTEXITCODE
@@ -240,7 +244,7 @@ jobs:
           $out = Join-Path $env:BUILD_ROOT 'build\src\out\Default'
           python tools/ci/smoke_test.py --chrome "$out\chrome.exe" --require-window --output results/smoke.json
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python benchmarks/bench_baseline.py --browser "$out\chrome.exe" --label helium-0.23.4.1-hosted --out results/bench.json
+          python benchmarks/bench_baseline.py --browser "$out\chrome.exe" --label "${{ inputs.sidebar && 'scov-sidebar-hosted' || 'helium-0.23.4.1-hosted' }}" --out results/bench.json
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Copy-Item "$out\mini_installer.exe" results
           (Get-FileHash results/mini_installer.exe).Hash | Set-Content results/sha256.txt
@@ -249,7 +253,7 @@ jobs:
         if: inputs.shard == 'all' && steps.run.outputs.finished == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: helium-x64-evaluation
+          name: ${{ inputs.sidebar && 'scov-sidebar-x64-evaluation' || 'helium-x64-evaluation' }}
           path: results/
           retention-days: 4
           if-no-files-found: error

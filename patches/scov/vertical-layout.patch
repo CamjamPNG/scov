@@ -1,0 +1,172 @@
+--- a/chrome/browser/ui/tabs/tab_strip_prefs.cc
++++ b/chrome/browser/ui/tabs/tab_strip_prefs.cc
+@@ -37,5 +37,5 @@
+
+   registry->RegisterIntegerPref(prefs::kHeliumLayout,
+-                                std::to_underlying(HeliumLayoutType::kClassic));
++                                std::to_underlying(HeliumLayoutType::kVertical));
+   registry->RegisterBooleanPref(prefs::kHeliumVerticalRightAligned, false);
+   registry->RegisterBooleanPref(prefs::kHeliumZenMode, false);
+--- a/chrome/browser/ui/layout_constants.cc
++++ b/chrome/browser/ui/layout_constants.cc
+@@ -326,4 +326,4 @@
+
+ int GetVerticalTabStripDefaultUncollapsedWidth() {
+-  return IsSpaciousUiDensity() ? 220 : 200;
++  return IsSpaciousUiDensity() ? 320 : 300;
+ }
+--- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h
++++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h
+@@ -132,4 +132,8 @@
+   void RequestCollapse(bool collapse) override;
+
++  // Move the existing omnibox, including site identity and permission chips.
++  void UpdateSidebarOmnibox();
++  void RestoreToolbarOmnibox(bool restore_focus);
++
+   void SetOrganizerPanelShowPercent(double percent);
+   void UpdatePanelClipAndOpacity();
+@@ -229,4 +233,6 @@
+   double organizer_panel_show_percent_ = 0.0;
+
++  raw_ptr<views::View> address_host_ = nullptr;
++  raw_ptr<views::View> toolbar_slot_ = nullptr;
+   raw_ptr<views::View> content_area_view_ = nullptr;
+   // Whether a leading exclusion exists due to window controls.
+--- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
++++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+@@ -45,4 +45,6 @@
+ #include "chrome/browser/ui/views/frame/shadow_frame_view.h"
+ #include "chrome/browser/ui/views/frame/tab_strip_region_view.h"
++#include "chrome/browser/ui/views/location_bar/location_bar_view.h"
++#include "chrome/browser/ui/views/toolbar/toolbar_view.h"
+ #include "chrome/browser/ui/views/tabs/common/pinned_tab_container_view.h"
+ #include "chrome/browser/ui/views/tabs/common/root_tab_collection_node.h"
+@@ -139,4 +141,8 @@
+   SetLayoutManager(std::make_unique<views::DelegatingLayoutManager>(this));
+
++  address_host_ = AddChildView(std::make_unique<views::View>());
++  address_host_->SetUseDefaultFillLayout(true);
++  address_host_->SetVisible(false);
++
+   // Create child views.
+   auto content_area_view = std::make_unique<views::FlexLayoutView>();
+@@ -457,4 +463,17 @@
+   available.Inset(interior_margin_);
+
++  // Keep the address accessible when the organizer replaces the tab list.
++  const bool docked = !address_host_->children().empty();
++  gfx::Rect address_bounds;
++  if (docked) {
++    const int height = address_host_->GetPreferredSize().height();
++    address_bounds = gfx::Rect(available.x() + 8, available.y() + 4,
++                               std::max(0, available.width() - 16), height);
++    available.Inset(gfx::Insets::TLBR(height + 12, 0, 0, 0));
++  }
++  layout.child_layouts.push_back({.child_view = address_host_.get(),
++                                  .visible = docked,
++                                  .bounds = address_bounds});
++
+   // Just so that there's never a zero-size tabstrip.
+   available.set_height(std::max(1, available.height()));
+@@ -509,4 +528,7 @@
+                          ? GetVerticalTabStripCollapsedWidth()
+                          : tabs::kVerticalTabStripUncollapsedMinWidth);
++  if (toolbar_slot_) {
++    min_size.Enlarge(0, address_host_->GetPreferredSize().height() + 12);
++  }
+   return min_size;
+ }
+@@ -901,5 +923,58 @@
+   ResetExpandOnHoverTimers();
+   is_expanded_on_hover_ = false;
++  RestoreToolbarOmnibox(true);
+   return BaseTabStripRegionView::RemoveTabStripView(view);
++}
++
++void VerticalTabStripRegionView::UpdateSidebarOmnibox() {
++  auto* browser = browser_view();
++  if (!browser || !tab_strip_view() || !browser->GetIsNormalType()) {
++    return;
++  }
++  const auto& zen = browser->zen_mode();
++  if (state_controller_->GetCollapseState() !=
++          tabs::VerticalTabStripCollapseState::kExpanded ||
++      (zen.IsEnabled() && !zen.IsSideChromePinned())) {
++    RestoreToolbarOmnibox(true);
++    return;
++  }
++  auto* bar = browser->GetLocationBarView();
++  auto* toolbar = browser->toolbar();
++  if (toolbar_slot_ || !bar || !toolbar || bar->parent() != toolbar) {
++    return;
++  }
++
++  // Preserve the toolbar insertion point even if buttons change while docked.
++  const bool focused = bar->HasFocus();
++  auto slot = std::make_unique<views::View>();
++  slot->SetProperty(views::kFlexBehaviorKey,
++                    views::FlexSpecification(views::MinimumFlexSizeRule::kScaleToZero,
++                                             views::MaximumFlexSizeRule::kUnbounded));
++  toolbar_slot_ = toolbar->AddChildViewAt(std::move(slot),
++                                          toolbar->GetIndexOf(bar).value());
++  address_host_->AddChildView(toolbar->RemoveChildViewT(bar));
++  address_host_->SetVisible(true);
++  InvalidateLayout();
++  if (focused) {
++    bar->FocusLocation(false, false);
++  }
++}
++
++void VerticalTabStripRegionView::RestoreToolbarOmnibox(bool restore_focus) {
++  if (!toolbar_slot_) {
++    return;
++  }
++  auto* toolbar = toolbar_slot_->parent();
++  auto* bar = browser_view()->GetLocationBarView();
++  const bool focused = restore_focus && bar->HasFocus();
++  views::View* slot = std::exchange(toolbar_slot_, nullptr);
++  const auto index = toolbar->GetIndexOf(slot).value();
++  toolbar->RemoveChildViewT(slot);
++  toolbar->AddChildViewAt(address_host_->RemoveChildViewT(bar), index);
++  address_host_->SetVisible(false);
++  InvalidateLayout();
++  if (focused) {
++    bar->FocusLocation(false, false);
++  }
+ }
+
+@@ -933,4 +1008,5 @@
+   if (tab_strip_view()) {
+     tab_strip_view()->SetCollapsedState(collapsed);
++    UpdateSidebarOmnibox();
+   }
+
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -1228,4 +1228,7 @@
+
+ BrowserView::~BrowserView() {
++  if (vertical_tab_strip_region_view_) {
++    vertical_tab_strip_region_view_->RestoreToolbarOmnibox(false);
++  }
+   if (browser_shortcut_service_) {
+     browser_shortcut_service_->RemoveObserver(this);
+--- a/chrome/browser/ui/views/helium/zen_mode_controller.cc
++++ b/chrome/browser/ui/views/helium/zen_mode_controller.cc
+@@ -177,4 +177,7 @@
+
+   UpdateTabStripCollapse();
++  if (view_->vertical_tab_strip_region_view_) {
++    view_->vertical_tab_strip_region_view_->UpdateSidebarOmnibox();
++  }
+   if (IsSideChromePinned()) {
+     side_chrome_animation_.Reset(1);
+@@ -272,4 +275,7 @@
+
+   enabled_ = mode_enabled;
++  if (view_->vertical_tab_strip_region_view_) {
++    view_->vertical_tab_strip_region_view_->UpdateSidebarOmnibox();
++  }
+   chrome::BrowserCommandController::From(view_->browser())
+       ->UpdateCommandEnabled(IDC_TOGGLE_ZEN_MODE_TOP_CHROME_PIN, mode_enabled);

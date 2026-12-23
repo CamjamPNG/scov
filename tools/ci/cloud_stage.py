@@ -168,6 +168,16 @@ SHARDS = {
 }
 
 
+def apply_sidebar(root: Path, *, restored: bool) -> None:
+    """Only change a fresh prepared tree. Restores must already be patched."""
+    patch = Path(__file__).resolve().parents[2] / "patches/scov/vertical-layout.patch"
+    command = ["git", "apply", "--no-index", "--directory=build/src"]
+    if not restored:
+        _run([*command, "--check", str(patch)], cwd=root)
+        _run([*command, str(patch)], cwd=root)
+    _run([*command, "--check", "--reverse", str(patch)], cwd=root)
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     build_root = Path(args.build_root).resolve()
     for rel in ("build.py", "scripts/gn.py", "scripts/__init__.py"):
@@ -204,6 +214,20 @@ def cmd_run(args: argparse.Namespace) -> int:
     sys.path.insert(0, str(build_root))
 
     import build as upstream_build  # noqa: E402  (pinned upstream module)
+
+    if args.scov_sidebar:
+        if args.shard:
+            raise ValueError("Only the full browser coordinator applies the UI patch")
+        if (upstream_build.SOURCE_TREE / "BUILD.gn").exists():
+            apply_sidebar(build_root, restored=True)
+        else:
+            prepare = upstream_build.prepare_source
+
+            def prepare_sidebar(options):
+                prepare(options)
+                apply_sidebar(build_root, restored=False)
+
+            upstream_build.prepare_source = prepare_sidebar
 
     if args.shard:
         if not shutil.which("sccache") or upstream_build.remoteexec.enabled():
@@ -323,6 +347,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--started-at", required=True, type=int)
     run.add_argument("--jobs", required=True)
     run.add_argument("--budget-hours", required=True)
+    run.add_argument("--scov-sidebar", action="store_true")
     run.add_argument("--shard", choices=SHARDS)
     run.set_defaults(func=cmd_run)
 
