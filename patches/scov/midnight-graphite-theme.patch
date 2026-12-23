@@ -1,0 +1,183 @@
+--- a/chrome/browser/resources/new_tab_page/app.css
++++ b/chrome/browser/resources/new_tab_page/app.css
+@@ -272,7 +272,20 @@ ntp-searchbox[shown] {
+ 
+ #customizeButtons {
+   bottom: 16px;
++  opacity: 0.22;
+   position: fixed;
++  transition: opacity 150ms ease;
++}
++
++#customizeButtons:hover,
++#customizeButtons:focus-within {
++  opacity: 1;
++}
++
++@media (prefers-reduced-motion: reduce) {
++  #customizeButtons {
++    transition: none;
++  }
+ }
+ 
+ :host-context([dir='ltr']) #customizeButtons {
+--- a/chrome/browser/themes/theme_service.cc
++++ b/chrome/browser/themes/theme_service.cc
+@@ -323,7 +323,7 @@ void ThemeService::RegisterProfilePrefs(
+   registry->RegisterIntegerPref(themes::kPolicyThemeColor, SK_ColorTRANSPARENT);
+   registry->RegisterIntegerPref(
+       prefs::kBrowserColorScheme,
+-      std::to_underlying(ThemeService::BrowserColorScheme::kSystem));
++      std::to_underlying(ThemeService::BrowserColorScheme::kDark));
+   registry->RegisterIntegerPref(prefs::kUserColor, SK_ColorTRANSPARENT);
+   registry->RegisterIntegerPref(
+       prefs::kBrowserColorVariant,
+--- a/chrome/browser/ui/color/helium_chrome_color_mixer.cc
++++ b/chrome/browser/ui/color/helium_chrome_color_mixer.cc
+@@ -23,6 +23,11 @@ constexpr SkAlpha kTabInactiveHoverAlpha = 0.45 * 255;
+ void AddDefaultThemeColors(ui::ColorMixer& mixer,
+                            const ui::ColorProviderKey& key,
+                            bool dark_mode) {
++  const bool is_scov_midnight_graphite =
++      dark_mode &&
++      key.contrast_mode != ui::ColorProviderKey::ContrastMode::kHigh &&
++      !(key.user_color_source == ui::ColorProviderKey::UserColorSource::kAccent &&
++        key.user_color.has_value());
+   // Frame and toolbar.
+   mixer[ui::kColorFrameInactive] = {ui::kColorFrameActive};
+   if (!dark_mode) {
+@@ -41,8 +46,9 @@ void AddDefaultThemeColors(ui::ColorMixer& mixer,
+   mixer[kColorInfoBarBackground] = {kColorToolbar};
+ 
+   // Let frame materials show through the location bar and its matching tabs.
+-  const SkAlpha location_bar_alpha =
+-      ShouldApplyHighContrastColors(key) ? SK_AlphaOPAQUE : 0xCC;
++  const SkAlpha location_bar_alpha = ShouldApplyHighContrastColors(key)
++                                         ? SK_AlphaOPAQUE
++                                         : (is_scov_midnight_graphite ? 0xEB : 0xCC);
+   mixer[kColorLocationBarBackground] = ui::SetAlpha(
+       dark_mode ? ui::ColorTransform(kColorOmniboxResultsBackground)
+                 : ui::ColorTransform(ui::kColorSysOmniboxContainer),
+@@ -93,6 +99,46 @@ void AddDefaultThemeColors(ui::ColorMixer& mixer,
+     mixer[kColorNewTabPageMostVisitedTileBackground] = {
+         ui::kColorSysOmniboxContainer};
+   }
++
++  if (is_scov_midnight_graphite) {
++    constexpr SkColor kScovCanvas = SkColorSetRGB(0x10, 0x10, 0x12);
++    constexpr SkColor kScovSidebar = SkColorSetRGB(0x1B, 0x1B, 0x1E);
++    constexpr SkColor kScovElevated = SkColorSetRGB(0x25, 0x25, 0x29);
++    constexpr SkColor kScovTextPrimary = SkColorSetRGB(0xF1, 0xF1, 0xF3);
++    constexpr SkColor kScovTextSecondary = SkColorSetRGB(0xA1, 0xA1, 0xAA);
++    constexpr SkColor kScovAccent = SkColorSetRGB(0xFF, 0x49, 0x3D);
++
++    mixer[ui::kColorFrameActive] = {kScovSidebar};
++    mixer[ui::kColorFrameInactive] = {kScovSidebar};
++    mixer[kColorToolbar] = {kScovSidebar};
++    mixer[kColorOrganizerPanelBackground] = {kScovSidebar};
++    mixer[kColorOmniboxResultsBackground] = {kScovElevated};
++    mixer[kColorLocationBarBackground] =
++        ui::SetAlpha(kScovElevated, location_bar_alpha);
++    mixer[kColorLocationBarBorder] = {SkColorSetARGB(0x66, 0xA1, 0xA1, 0xAA)};
++    mixer[kColorTabBackgroundActiveFrameActive] = {kScovElevated};
++    mixer[kColorTabBackgroundActiveFrameInactive] = {kScovElevated};
++    mixer[kColorTabBackgroundSelectedFrameActive] = {kScovElevated};
++    mixer[kColorTabBackgroundSelectedFrameInactive] = {kScovElevated};
++    mixer[kColorTabForegroundActiveFrameActive] = {kScovTextPrimary};
++    mixer[kColorTabForegroundActiveFrameInactive] = {kScovTextPrimary};
++    mixer[kColorTabForegroundInactiveFrameActive] = {kScovTextSecondary};
++    mixer[kColorTabForegroundInactiveFrameInactive] = {kScovTextSecondary};
++    mixer[kColorToolbarText] = {kScovTextPrimary};
++    mixer[kColorToolbarButtonText] = {kScovTextPrimary};
++    mixer[kColorOmniboxText] = {kScovTextPrimary};
++    mixer[kColorOmniboxTextDimmed] = {kScovTextSecondary};
++    mixer[kColorTabOutline] = {SkColorSetARGB(0x99, 0xFF, 0x49, 0x3D)};
++    mixer[kColorTabFocusRingActive] = {kScovAccent};
++    mixer[kColorTabFocusRingInactive] = {kScovAccent};
++    mixer[kColorTabCloseButtonFocusRingActive] = {kScovAccent};
++    mixer[kColorTabCloseButtonFocusRingInactive] = {kScovAccent};
++    mixer[kColorTabHoverCardBackground] = {kScovElevated};
++    mixer[kColorNewTabPageBackground] = {kScovCanvas};
++    mixer[kColorNewTabPageFocusRing] = {kScovAccent};
++    mixer[kColorNewTabPagePrimaryForeground] = {kScovTextPrimary};
++    mixer[kColorNewTabPageSecondaryForeground] = {kScovTextSecondary};
++  }
+ }
+ 
+ // Used if the contrast is increased in the system settings, except on platforms
+--- a/chrome/browser/ui/webui/cr_components/most_visited/most_visited_pref_observer.cc
++++ b/chrome/browser/ui/webui/cr_components/most_visited/most_visited_pref_observer.cc
+@@ -58,7 +58,7 @@ void MostVisitedPrefObserver::RegisterProfilePrefs(
+   registry->RegisterBooleanPref(ntp_prefs::kNtpCustomLinksVisible, true);
+   registry->RegisterBooleanPref(ntp_prefs::kNtpEnterpriseShortcutsVisible,
+                                 false);
+-  registry->RegisterBooleanPref(ntp_prefs::kNtpShortcutsVisible, true);
++  registry->RegisterBooleanPref(ntp_prefs::kNtpShortcutsVisible, false);
+   registry->RegisterIntegerPref(ntp_prefs::kNtpShortcutsStalenessCount, 0);
+   registry->RegisterTimePref(ntp_prefs::kNtpLastShortcutsStalenessUpdate,
+                              base::Time());
+@@ -75,7 +75,7 @@ void MostVisitedPrefObserver::ResetProfilePrefs(PrefService* prefs) {
+   ntp_tiles::MostVisitedSites::ResetProfilePrefs(prefs);
+   prefs->SetBoolean(ntp_prefs::kNtpCustomLinksVisible, true);
+   prefs->SetBoolean(ntp_prefs::kNtpEnterpriseShortcutsVisible, false);
+-  prefs->SetBoolean(ntp_prefs::kNtpShortcutsVisible, true);
++  prefs->SetBoolean(ntp_prefs::kNtpShortcutsVisible, false);
+   prefs->SetInteger(ntp_prefs::kNtpShortcutsStalenessCount, 0);
+   prefs->SetTime(ntp_prefs::kNtpLastShortcutsStalenessUpdate, base::Time());
+   prefs->SetBoolean(ntp_prefs::kNtpShortcutsAutoRemovalDisabled, false);
+--- a/ui/color/helium_ui_color_mixer.cc
++++ b/ui/color/helium_ui_color_mixer.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "ui/color/helium_ui_color_mixer.h"
+ 
++#include "third_party/skia/include/core/SkColor.h"
+ #include "ui/color/color_id.h"
+ #include "ui/color/color_mixer.h"
+ #include "ui/color/color_provider.h"
+@@ -19,6 +20,45 @@ void AddHeliumUiColorMixer(ColorProvider* provider,
+ 
+   mixer[kColorBubbleBorder] = {dark_mode ? kColorSysStateHoverOnSubtle
+                                          : kColorSysSurfaceVariant};
++
++  const bool is_user_accent_theme =
++      key.user_color_source == ColorProviderKey::UserColorSource::kAccent &&
++      key.user_color.has_value();
++  if (dark_mode && !key.custom_theme &&
++      key.contrast_mode != ColorProviderKey::ContrastMode::kHigh &&
++      !is_user_accent_theme) {
++    // Scov Midnight Graphite palette with selective hot red focus/selection.
++    constexpr SkColor kScovCanvas = SkColorSetRGB(0x10, 0x10, 0x12);
++    constexpr SkColor kScovSidebar = SkColorSetRGB(0x1B, 0x1B, 0x1E);
++    constexpr SkColor kScovElevated = SkColorSetRGB(0x25, 0x25, 0x29);
++    constexpr SkColor kScovTextPrimary = SkColorSetRGB(0xF1, 0xF1, 0xF3);
++    constexpr SkColor kScovTextSecondary = SkColorSetRGB(0xA1, 0xA1, 0xAA);
++    constexpr SkColor kScovAccent = SkColorSetRGB(0xFF, 0x49, 0x3D);
++    constexpr SkColor kScovAccentPressed = SkColorSetRGB(0xD9, 0x2D, 0x3A);
++
++    mixer[kColorSysSurface] = {kScovCanvas};
++    mixer[kColorSysSurfaceContainerLowest] = {kScovCanvas};
++    mixer[kColorPrimaryBackground] = {kScovCanvas};
++    mixer[kColorSysBase] = {kScovSidebar};
++    mixer[kColorSysHeader] = {kScovSidebar};
++    mixer[kColorSysBaseContainer] = {kScovSidebar};
++    mixer[kColorSysSurfaceContainer] = {kScovSidebar};
++    mixer[kColorSysBaseContainerElevated] = {kScovElevated};
++    mixer[kColorSysOmniboxContainer] = {kScovElevated};
++    mixer[kColorBubbleBorder] = {SkColorSetRGB(0x2E, 0x2E, 0x34)};
++    mixer[kColorPrimaryForeground] = {kScovTextPrimary};
++    mixer[kColorSecondaryForeground] = {kScovTextSecondary};
++    mixer[kColorSysOnSurface] = {kScovTextPrimary};
++    mixer[kColorSysOnSurfaceSecondary] = {kScovTextSecondary};
++    mixer[kColorSysOnSurfaceSubtle] = {kScovTextSecondary};
++    mixer[kColorSysStateFocusRing] = {kScovAccent};
++    mixer[kColorFocusableBorderFocused] = {kScovAccent};
++    mixer[kColorTextfieldFilledUnderlineFocused] = {kScovAccent};
++    mixer[kColorToggleButtonTrackOn] = {kScovAccent};
++    mixer[kColorProgressBar] = {kScovAccent};
++    mixer[kColorThrobber] = {kScovAccent};
++    mixer[kColorButtonBackgroundPressed] = {kScovAccentPressed};
++  }
+ }
+ 
+ }  // namespace ui

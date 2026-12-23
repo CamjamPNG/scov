@@ -168,14 +168,38 @@ SHARDS = {
 }
 
 
-def apply_sidebar(root: Path, *, restored: bool) -> None:
+def load_scov_patches() -> list[Path]:
+    patch_dir = Path(__file__).resolve().parents[2] / "patches" / "scov"
+    series = patch_dir / "series"
+    if series.is_file():
+        names = [
+            line.strip()
+            for line in series.read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.strip().startswith("#")
+        ]
+    else:
+        names = ["vertical-layout.patch"]
+    patches = [patch_dir / name for name in names]
+    missing = [str(p) for p in patches if not p.is_file()]
+    if missing:
+        raise FileNotFoundError(f"missing Scov patch file(s): {missing}")
+    return patches
+
+
+def apply_scov_patches(root: Path, *, restored: bool) -> None:
     """Only change a fresh prepared tree. Restores must already be patched."""
-    patch = Path(__file__).resolve().parents[2] / "patches/scov/vertical-layout.patch"
+    patches = load_scov_patches()
     command = ["git", "apply", "--no-index", "--directory=build/src"]
     if not restored:
-        _run([*command, "--check", str(patch)], cwd=root)
-        _run([*command, str(patch)], cwd=root)
-    _run([*command, "--check", "--reverse", str(patch)], cwd=root)
+        for patch in patches:
+            _run([*command, "--check", str(patch)], cwd=root)
+            _run([*command, str(patch)], cwd=root)
+    for patch in reversed(patches):
+        _run([*command, "--check", "--reverse", str(patch)], cwd=root)
+
+
+def apply_sidebar(root: Path, *, restored: bool) -> None:
+    apply_scov_patches(root, restored=restored)
 
 
 def cmd_run(args: argparse.Namespace) -> int:
@@ -219,15 +243,28 @@ def cmd_run(args: argparse.Namespace) -> int:
         if args.shard:
             raise ValueError("Only the full browser coordinator applies the UI patch")
         if (upstream_build.SOURCE_TREE / "BUILD.gn").exists():
-            apply_sidebar(build_root, restored=True)
+            apply_scov_patches(build_root, restored=True)
         else:
             prepare = upstream_build.prepare_source
 
-            def prepare_sidebar(options):
+            def prepare_scov(options):
                 prepare(options)
-                apply_sidebar(build_root, restored=False)
+                apply_scov_patches(build_root, restored=False)
 
-            upstream_build.prepare_source = prepare_sidebar
+            upstream_build.prepare_source = prepare_scov
+
+    # sccache 0.22.0 marks -fmodules-cache-path non-cacheable; disable Clang
+    # modules whenever sccache is active, matching upstream's remoteexec guard.
+    if not upstream_build.remoteexec.enabled() and shutil.which("sccache"):
+        orig_gn_args = upstream_build.gn.args
+
+        def sccache_gn_args(arm, dev):
+            flags = orig_gn_args(arm, dev)
+            if 'cc_wrapper = "sccache"' in flags and "use_clang_modules" not in flags:
+                flags += "use_clang_modules = false\n"
+            return flags
+
+        upstream_build.gn.args = sccache_gn_args
 
     if args.shard:
         if not shutil.which("sccache") or upstream_build.remoteexec.enabled():

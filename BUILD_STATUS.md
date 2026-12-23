@@ -1,6 +1,6 @@
 # Build Status
 
-Last updated: 2026-12-23 14:35 (local machine time)
+Last updated: 2026-12-23 15:25 (local machine time)
 
 > Verified facts only. A step is marked done only after its output was checked. No baseline compile, installer, smoke test, or benchmark has completed yet.
 
@@ -21,7 +21,9 @@ The local build was interrupted intentionally with Ctrl+C at 18,555 / 77,574 act
 
 ### Distributed compilation experiment
 
-The [separate workflow](https://github.com/CamjamPNG/scov/actions/workflows/windows-accelerated.yml) compiled four small C++ files on four Windows runners. A fifth VM restored all four sccache entries, recorded four hits and zero misses, linked the objects and ran the executable in the [cold test](https://github.com/CamjamPNG/scov/actions/runs/51419768959). In the [repeat test](https://github.com/CamjamPNG/scov/actions/runs/51419792001) all workers skipped compilation and the coordinator again recorded four hits and zero misses. The 11 worker targets exist in the pinned local Ninja graph. Full browser speed, cache hit rate and compatibility with production compile flags remain unmeasured. The baseline trial runs independently.
+The [separate workflow](https://github.com/CamjamPNG/scov/actions/workflows/windows-accelerated.yml) compiled four small C++ files on four Windows runners. A fifth VM restored all four sccache entries, recorded four hits and zero misses, linked the objects and ran the executable in the [cold test](https://github.com/CamjamPNG/scov/actions/runs/51419768959). In the [repeat test](https://github.com/CamjamPNG/scov/actions/runs/51419792001) all workers skipped compilation and the coordinator again recorded four hits and zero misses. The 11 worker targets exist in the pinned local Ninja graph.
+
+In the [first `scov-sidebar` distributed run](https://github.com/CamjamPNG/scov/actions/runs/51422706591), the `graphics`, `media`, and `core` Stage 0 workers compiled their targets cleanly (e.g., 3,702 calls on `graphics`, 594 on `media`), but `sccache 0.22.0` flagged every Chromium translation unit as non-cacheable because Chromium passes `-fmodules-cache-path=/not_exist_dummy_dir` when `use_clang_modules` is enabled. [tools/ci/cloud_stage.py](tools/ci/cloud_stage.py) now sets `use_clang_modules = false` whenever `cc_wrapper = "sccache"` is active (matching upstream's `remoteexec` guard), and [windows-accelerated.yml](.github/workflows/windows-accelerated.yml) no longer skips `stage1` if a worker shard fails. Full browser speed, cache hit rate, and compatibility with production compile flags remain unmeasured. The baseline trial runs independently.
 
 ## Upstream baseline
 
@@ -91,7 +93,7 @@ The [separate workflow](https://github.com/CamjamPNG/scov/actions/workflows/wind
 | --- | --- |
 | Scov branding assets (icon, wordmark, vector icons) | Generated and committed; not applied to the baseline; deferred until baseline is verified |
 | Scov source identity/rebrand overlay | Drafted only; not applied; deferred until baseline is verified |
-| Midnight graphite theme and layout defaults | Not started |
+| Midnight graphite theme and layout defaults | Patches written (`patches/scov/vertical-layout.patch`, `patches/scov/midnight-graphite-theme.patch`) and verified to apply/reverse cleanly on isolated copies of the pinned Helium source tree; not yet compiled or runtime-tested |
 | Favorites, persistent pinned tabs, folders | Not started |
 | Workspaces and workspace persistence | Not started |
 | Customization (colors, density, radius, shortcuts, module toggles, import/export/reset) | Not started |

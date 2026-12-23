@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: Select a cache probe, upstream build or experimental Scov sidebar
+        description: Select a cache probe, upstream build or experimental Scov build
         type: choice
         options: [probe, build, scov-sidebar]
         default: probe
@@ -58,8 +58,8 @@ jobs:
       compile_jobs: '4'
 
   stage1:
-    needs: workers
-    if: inputs.mode != 'probe'
+    needs: [budget, workers]
+    if: always() && needs.budget.result == 'success' && !cancelled() && inputs.mode != 'probe'
     uses: ./.github/workflows/scov-cloud-stage.yml
     with:
       stage: 1
