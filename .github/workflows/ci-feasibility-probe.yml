@@ -1,71 +1,21 @@
-name: CI feasibility probe (temporary)
-
-on:
-  workflow_dispatch:
-
+name: Hosted Windows harness check
+on: workflow_dispatch
 permissions:
   contents: read
-
 jobs:
-  windows-probe:
+  check:
     runs-on: windows-2025-vs2026
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
-      - name: Runner facts
-        shell: pwsh
-        run: |
-          "ImageOS=$env:ImageOS ImageVersion=$env:ImageVersion"
-          Get-PSDrive C,D -ErrorAction SilentlyContinue | ForEach-Object {
-            "Drive $($_.Name): UsedGiB=$([math]::Round($_.Used / 1GB, 2)) FreeGiB=$([math]::Round($_.Free / 1GB, 2))"
-          }
-          "LogicalProcessors=$([Environment]::ProcessorCount)"
-          $cs = Get-CimInstance Win32_ComputerSystem
-          $os = Get-CimInstance Win32_OperatingSystem
-          "TotalRamGiB=$([math]::Round($cs.TotalPhysicalMemory / 1GB, 2)) FreeRamGiB=$([math]::Round($os.FreePhysicalMemory / 1MB, 2))"
-          "OS=$($os.Caption) $($os.Version)"
-          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          & $vswhere -all -products * -prerelease -format json | Out-File -Encoding utf8 "$env:RUNNER_TEMP\vs.json"
-          $vs = Get-Content "$env:RUNNER_TEMP\vs.json" -Raw | ConvertFrom-Json
-          $vs | ForEach-Object { "VS: $($_.displayName) | $($_.installationVersion) | $($_.installationPath)" }
-          "SDK28000Before=$(Test-Path "${env:ProgramFiles(x86)}\Windows Kits\10\Include\10.0.28000.0\um\Windows.h")"
-          "7z=$(Get-Command 7z -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source)"
-          "Python=$(python --version 2>&1)"
-          "VsInstallEnv=$env:vs2026_install"
-      - name: Install Windows SDK 10.0.28000.0
-        shell: pwsh
-        run: |
-          if (Test-Path "${env:ProgramFiles(x86)}\Windows Kits\10\Include\10.0.28000.0\um\Windows.h") {
-            "SDK 10.0.28000.0 already installed"
-            exit 0
-          }
-          $sw = [Diagnostics.Stopwatch]::StartNew()
-          Invoke-WebRequest 'https://go.microsoft.com/fwlink/?linkid=2370315' -OutFile "$env:RUNNER_TEMP\winsdksetup.exe"
-          $installer = Start-Process "$env:RUNNER_TEMP\winsdksetup.exe" -ArgumentList '/quiet', '/norestart', '/features', '+' -Wait -PassThru
-          "SDK installer exit=$($installer.ExitCode) elapsedMin=$([math]::Round($sw.Elapsed.TotalMinutes, 1))"
-          if ($installer.ExitCode -notin @(0, 3010)) { throw "SDK install failed: $($installer.ExitCode)" }
-          $present = Test-Path "${env:ProgramFiles(x86)}\Windows Kits\10\Include\10.0.28000.0\um\Windows.h"
-          "SDK28000After=$present"
-          if (-not $present) { throw 'SDK 10.0.28000.0 header not found after install' }
-      - name: Create 700MB probe file
-        shell: pwsh
-        run: |
-          $path = Join-Path $env:GITHUB_WORKSPACE 'probe.bin'
-          $fs = [IO.File]::Open($path, [IO.FileMode]::Create, [IO.FileAccess]::Write)
-          try { $fs.SetLength(734003200) } finally { $fs.Dispose() }
-          "ProbeFileBytes=$((Get-Item $path).Length)"
-          "FreeAfterFileGiB=$([math]::Round((Get-PSDrive C).Free / 1GB, 2))"
-      - name: Upload 700MB artifact probe
-        id: upload
-        continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          name: quota-probe
-          path: probe.bin
-          retention-days: 1
-          compression-level: 0
-          if-no-files-found: error
-      - name: Artifact upload outcome
+          persist-credentials: false
+      - name: Exercise checkpoint restore and browser probes against preinstalled Chrome
         shell: pwsh
         run: |
-          "UploadOutcome=${{ steps.upload.outcome }}"
-          "UploadConclusion=${{ steps.upload.conclusion }}"
+          $chrome = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
+          python tools/ci/cloud_stage.py check
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python tools/ci/test_hosted.py "$chrome"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python benchmarks/bench_baseline.py --browser "$chrome" --runs 1 --label harness-check
