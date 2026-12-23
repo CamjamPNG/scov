@@ -32,7 +32,7 @@ python benchmarks\bench_baseline.py `
   --runs 5 --settle 8 --sample 5
 ```
 
-The script writes JSON under `<work-dir>\results\` (or `--out`) and prints a summary.
+The script opens `about:blank`, writes JSON under `<work-dir>\results\` (or `--out`) and prints a summary. It retries up to three additional CPU intervals if process membership changes or counters are incomplete. The launch time stays fixed. Check `sample_attempts` for the interval used. Failed runs remain in the JSON, are excluded from summary statistics and cause a nonzero exit.
 
 ## Rules
 

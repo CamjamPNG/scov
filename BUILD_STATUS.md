@@ -1,6 +1,6 @@
 # Build Status
 
-Last updated: 2026-12-23 00:29 (local machine time)
+Last updated: 2026-12-23 00:37 (local machine time)
 
 > Verified facts only. A step is marked done only after its output was checked. No baseline compile, installer, smoke test, or benchmark has completed yet.
 
@@ -8,7 +8,13 @@ Last updated: 2026-12-23 00:29 (local machine time)
 
 Unmodified Helium baseline source preparation is complete and **compilation has started** on `D:`. The source archives were unpacked, all 466 Helium patches applied, domain/name substitution completed (1,308 files modified), translations applied, version stamped, resources copied, the upstream PGO profile downloaded, and GN generation succeeded. The build is now running via `autoninja` with 12 jobs for `chrome`, `chromedriver`, `setup`, and `mini_installer`. Scov branding is intentionally not applied to this baseline build.
 
-At 45 minutes the local log showed 15,821 actions against a changing estimate of 79,638. The [hosted probe](https://github.com/CamjamPNG/scov/actions/runs/51253433215) confirmed SDK installation and artifact upload. Full hosted compilation and checkpoint restore remain unverified.
+At 52 minutes, the local log showed 17,160 actions against a changing estimate of 79,067. The local build and the hosted trial use separate trees.
+
+## Windows CI
+
+- The [runner probe](https://github.com/CamjamPNG/scov/actions/runs/51253433215) confirmed VS 2026, SDK installation and a 700 MB upload on a standard Windows VM.
+- The [harness check](https://github.com/CamjamPNG/scov/actions/runs/51257487025) restored a small ZIP fixture and passed rendering, DevTools, visible window, shutdown and one fresh/warm measurement pair on preinstalled Google Chrome. An earlier run caught a changing child process set. The benchmark now resamples unstable CPU intervals.
+- The [Helium x64 trial](https://github.com/CamjamPNG/scov/actions/runs/51257530148) is in progress. Full checkpoint transfer, incremental resume, linking and packaging remain unverified. See [feasibility and limitations](docs/windows-ci.md). No self-hosted runner or release publishing is enabled.
 
 ## Upstream baseline
 
@@ -29,7 +35,7 @@ At 45 minutes the local log showed 15,821 actions against a changing estimate of
 | OS | Windows x64 |
 | CPU | AMD Ryzen 5 3600, 6 cores / 12 threads |
 | RAM | 32 GB |
-| Free disk space | `D:` ~137 GB free; `C:` ~7.7 GB free |
+| Free disk space | `D:` ~136 GiB free; `C:` ~7.7 GiB free |
 | Visual Studio / SDK | VS 2026 Build Tools `18.13.12514.329` at `D:\BuildTools2026`; MSVC `14.52.37025`; ATL/ATLMFC installed; Windows SDK `10.0.28000.0` at `D:\WindowsKits`; Debugging Tools `dbghelp.dll` installed |
 | Toolchain check | Compiled and ran a C++20 test using SDK 28000 headers and ATL from a `vcvars64.bat` shell — passed |
 | Other tools | `zstd` `1.5.7`, 7-Zip `24.06`, Python `3.12.5` with Pillow `12.2.0`, Git, CMake, Node |
@@ -106,7 +112,7 @@ At 45 minutes the local log showed 15,821 actions against a changing estimate of
 ## Known blockers and risks
 
 - Compile is running; no compiler/linker result has been observed yet. Full Chromium build on 6 cores may take hours.
-- Disk headroom must be watched during compilation (`D:` ~137 GB, `C:` ~7.7 GB).
+- Disk headroom must be watched during compilation (`D:` ~136 GiB, `C:` ~7.7 GiB).
 - Pending Windows restart is deferred so it does not kill the running build; it only affects deferred installer cleanup.
 
 ## License and signing status
