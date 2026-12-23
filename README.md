@@ -2,7 +2,7 @@
 
 A free, open-source Chromium browser for Windows x64, built as a focused fork of [Helium](https://github.com/imputnet/helium). Scov aims to feel instantaneous on ordinary laptops: a minimal floating sidebar, a blank new tab that puts the cursor in the address bar, strong content blocking inherited from Helium, and no telemetry, AI features, or promotional clutter.
 
-> **Status: bootstrapping.** This repository currently contains project documentation only. No browser source, patches, or build artifacts exist yet, and no baseline has been built or measured.
+> **Status: build in progress (2026-12-22).** The pinned Helium Windows source tree is being unpacked and toolchain setup is complete, but the first compile has not started yet. No browser binary, installer, smoke test, or benchmark exists. Current details are recorded in [BUILD_STATUS.md](BUILD_STATUS.md).
 
 ## What makes Scov different
 
@@ -19,11 +19,11 @@ The full specification is in [docs/Scov_Master_Prompt_v2.md](docs/Scov_Master_Pr
 
 | Area | State |
 | --- | --- |
-| Upstream baseline | Not started. Candidate: [`imputnet/helium` 0.23.4](https://github.com/imputnet/helium/releases/tag/0.23.4) (`e90dedf85ec38c4fdf6baf7374faedf627c8c736`), not yet fetched or verified. |
-| Build environment | Not yet surveyed (CPU, RAM, free disk space, toolchain). |
-| Patches / source changes | None. |
+| Upstream baseline | Pinned to Helium `0.23.4` / Windows packaging `0.23.4.1` (`a2c0cdd`), Chromium `159.0.8154.112`. Source tree is unpacking. |
+| Build environment | VS 2026 Build Tools `18.13.12514.329` (MSVC `14.52.37025`, ATL/ATLMFC) and Windows SDK `10.0.28000.0` are installed on `D:`. |
+| Patches / source changes | Scov branding assets and generator exist in-repo; source-tree branding overlay is drafted but not yet applied. |
 | Tests / benchmarks | None. |
-| Builds / installers | None. |
+| Builds / installers | None. First baseline compile has not started. |
 
 Live status is tracked in [BUILD_STATUS.md](BUILD_STATUS.md).
 

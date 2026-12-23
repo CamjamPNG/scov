@@ -1,0 +1,14 @@
+// Copyright 2026 The Scov Authors
+// Vector icon syntax shared with Chromium (BSD-3-Clause).
+
+CANVAS_DIMENSIONS, 56,
+NEW_PATH,
+PATH_COLOR_ARGB, 0xFF, 0xFF, 0x49, 0x3D,
+MOVE_TO, 28, 49.44f,
+CUBIC_TO, 18.81f, 46.81f, 11.38f, 40.69f, 11.81f, 31.06f,
+CUBIC_TO, 12.03f, 23.62f, 16.41f, 18.38f, 21.22f, 12.03f,
+CUBIC_TO, 21.88f, 18.38f, 24.94f, 22.09f, 28.66f, 24.06f,
+CUBIC_TO, 28.22f, 17.28f, 31.28f, 10.94f, 35.66f, 6.78f,
+CUBIC_TO, 35, 15.75f, 40.03f, 21.44f, 42.22f, 29.75f,
+CUBIC_TO, 44.62f, 38.50f, 39.38f, 46.81f, 28, 49.44f,
+CLOSE,
