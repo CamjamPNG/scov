@@ -1,12 +1,12 @@
 # Build Status
 
-Last updated: 2026-12-22 23:33 (local machine time)
+Last updated: 2026-12-22 23:43 (local machine time)
 
 > Verified facts only. A step is marked done only after its output was checked. No baseline compile, installer, smoke test, or benchmark has completed yet.
 
 ## Summary
 
-Unmodified Helium baseline preparation is underway on `D:`. Source archives are fully unpacked, all 466 Helium patches applied, and domain/name substitution is running. Compilation has **not started**. Scov branding is intentionally not applied to this baseline build.
+Unmodified Helium baseline source preparation is complete and **compilation has started** on `D:`. The source archives were unpacked, all 466 Helium patches applied, domain/name substitution completed (1,308 files modified), translations applied, version stamped, resources copied, the upstream PGO profile downloaded, and GN generation succeeded. The build is now running via `autoninja` with 12 jobs for `chrome`, `chromedriver`, `setup`, and `mini_installer`. Scov branding is intentionally not applied to this baseline build.
 
 ## Upstream baseline
 
@@ -17,7 +17,7 @@ Unmodified Helium baseline preparation is underway on `D:`. Source archives are 
 | `helium-chromium` submodule | `e90dedf85ec38c4fdf6baf7374faedf627c8c736` (Helium `0.23.4`, published 2026-12-18) |
 | Chromium version | `159.0.8154.112` |
 | Upstream license | GPL-3.0 |
-| Baseline build | In progress — source preparation; compile not started |
+| Baseline build | In progress — GN generation succeeded; compile running; no artifacts yet |
 | Baseline smoke test | Not started |
 
 ## Build environment
@@ -27,26 +27,32 @@ Unmodified Helium baseline preparation is underway on `D:`. Source archives are 
 | OS | Windows x64 |
 | CPU | AMD Ryzen 5 3600, 6 cores / 12 threads |
 | RAM | 32 GB |
-| Free disk space | `D:` ~142 GB free; `C:` ~8.3 GB free |
-| Visual Studio / SDK | VS 2026 Build Tools `18.13.12514.329` at `D:\BuildTools2026`; MSVC `14.52.37025`; ATL/ATLMFC installed; Windows SDK `10.0.28000.0` at `D:\WindowsKits` |
+| Free disk space | `D:` ~141 GB free; `C:` ~8.3 GB free |
+| Visual Studio / SDK | VS 2026 Build Tools `18.13.12514.329` at `D:\BuildTools2026`; MSVC `14.52.37025`; ATL/ATLMFC installed; Windows SDK `10.0.28000.0` at `D:\WindowsKits`; Debugging Tools `dbghelp.dll` installed |
 | Toolchain check | Compiled and ran a C++20 test using SDK 28000 headers and ATL from a `vcvars64.bat` shell — passed |
 | Other tools | `zstd` `1.5.7`, 7-Zip `24.06`, Python `3.12.5` with Pillow `12.2.0`, Git, CMake, Node |
+| Build local fixes | (1) `build\src\build\vs_toolchain.py` recognizes `D:\BuildTools2026` as the VS 2026 path (non-default drive). (2) A venv `python3.exe` at `D:\Scov\tools\pyvenv\Scripts` is placed before the Microsoft Store alias on `PATH` because Chromium's `.gn` uses `script_executable = "python3"`. |
 
 ### Pending restart notes
 
 - The VS Build Tools installer exited `3010` (success, restart required) after MSI packages for the VC runtime redistributables found in-use DLLs.
-- `PendingFileRenameOperations` contains only deferred installer/temp cleanup entries; there is no Component Based Servicing or Windows Update reboot flag.
-- The toolchain compiles and links without a reboot. No system restart has been performed.
-- Chromium's build tooling requires `Debugging Tools for Windows` (`dbghelp.dll`); the standalone Windows SDK setup was used to add only that feature to the existing SDK on `D:`. Verified: `D:\WindowsKits\Debuggers\x64\dbghelp.dll` exists (SDK setup exit code `0`).
-- Chromium's `build/vs_toolchain.py` was locally patched to recognize `D:\BuildTools2026` as the VS 2026 installation path (non-default drive).
+- `PendingFileRenameOperations` contains deferred installer/temp cleanup entries only; there is no Component Based Servicing or Windows Update reboot flag.
+- The toolchain compiles and links without a reboot. The restart has **not** been performed because a restart would terminate the running build; it is deferred until after the build/packaging stage and requires a user-approved restart window.
+- Chromium's build tooling requires `Debugging Tools for Windows` (`dbghelp.dll`); the standalone Windows SDK setup added only that feature to the existing SDK on `D:` (exit code `0`, verified `D:\WindowsKits\Debuggers\x64\dbghelp.dll` present).
 
 ## Source preparation checkpoints
 
 - Chromium base + `win-x64` prepared archives unpacked into `D:\Scov\helium-windows\build\src`.
 - Helium helper downloads unpacked: onboarding, bundled git, NSIS, search engine data, uBlock Origin, WinSparkle.
 - Pruning list applied.
-- All 466 Helium patches reported as applied (`461` shared + `5` Windows packaging). Spot checks in the tree confirm Helium changes present (`kHeliumUIScheme`, install mode `imput`, WinSparkle glue sources).
-- Currently running: domain substitution, then Chromium→Helium name substitution, translation application, version stamping, resource copying, GN generation, then compile.
+- All 466 Helium patches reported as applied (`461` shared + `5` Windows packaging). Spot checks confirmed Helium changes present (`kHeliumUIScheme`, install mode `imput`, WinSparkle glue sources).
+- Domain/name substitution completed: `263` `.grd` files processed, `3190` `.xtb` files processed, `1308` files modified. Translations applied.
+- `chrome\VERSION` stamped with `HELIUM_MAJOR=0`, `HELIUM_MINOR=23`, `HELIUM_PATCH=4`, `HELIUM_PLATFORM=1`.
+- Platform and Helium resources generated and copied (icons, stubs).
+- Upstream PGO profile for `159.0.8154.112` downloaded automatically by the unmodified upstream script (`sha256 6e8b88c168ad7badbfd3d18c9263db996ab25fcb850a2ce649b56e3fb50bbf48`).
+- First GN attempt failed only because GN invoked the Microsoft Store `python3.exe` alias; resolved with the venv `python3.exe` shim. Second GN run succeeded: `Done. Made 36975 targets from 5092 files in 88610ms`.
+- `out\Default\args.gn` includes upstream flags (`is_official_build=true`, `pgo_data_path="//chrome/build/pgo_profiles/helium.profdata"`, `use_siso=true`, `enable_widevine=true`, `proprietary_codecs=true`, `safe_browsing_mode=0`, `enable_swiftshader=false`).
+- Compile started with `autoninja -C out\Default -j 12 chrome chromedriver setup mini_installer`.
 - Upstream WinSparkle auto-update is not enabled for this build because `WINSPARKLE_ED_KEY` and `WINSPARKLE_AUTHENTICODE_ORG` are unset; to be confirmed on the produced binaries.
 
 ## Phase status
@@ -55,21 +61,21 @@ Unmodified Helium baseline preparation is underway on `D:`. Source archives are 
 
 | Item | Status |
 | --- | --- |
-| Verified unmodified Helium baseline build and smoke test | In progress — patching/substitution; compile not started |
+| Verified unmodified Helium baseline build and smoke test | In progress — GN generation succeeded; compile running; no binary yet |
 | Secure browsing defaults, sandboxing, site isolation, certificate checks | Not started |
 | Core browsing: navigation, tabs, history, bookmarks, downloads, profiles, private browsing | Not started |
 | Credentials workflow (native password management or documented extension workflow) | Not started |
 | Video / DRM / protected playback verification | Not started |
 | Session restore and crash recovery | Not started |
 | Windows packaging (`Scov.exe`, `Scov-Setup-x64.exe`, portable distribution) | Not started |
-| Performance baseline vs. unmodified Helium | Not started |
+| Performance baseline vs. unmodified Helium | Not started — reproducible benchmarks will be recorded after the baseline launches |
 
 ### P1 — Scov identity and daily-driver features
 
 | Item | Status |
 | --- | --- |
-| Scov branding assets (icon, wordmark, vector icons) | Generated and committed; not applied to the baseline |
-| Scov source identity/rebrand overlay | Drafted only; deliberately deferred until baseline is verified |
+| Scov branding assets (icon, wordmark, vector icons) | Generated and committed; not applied to the baseline; deferred until baseline is verified |
+| Scov source identity/rebrand overlay | Drafted only; not applied; deferred until baseline is verified |
 | Midnight graphite theme and layout defaults | Not started |
 | Favorites, persistent pinned tabs, folders | Not started |
 | Workspaces and workspace persistence | Not started |
@@ -93,13 +99,13 @@ Unmodified Helium baseline preparation is underway on `D:`. Source archives are 
 | Artifact | Path | Verified |
 | --- | --- | --- |
 | Scov branding assets | `assets/branding/` | Generated by `tools/generate_branding.py` |
-| Baseline browser / installer | — | None yet |
+| Baseline browser / installer | `D:\Scov\helium-windows\build\src\out\Default` | None yet — compile running |
 
 ## Known blockers and risks
 
-- No compile has been attempted; the next risks are GN generation issues and full Chromium build time on 6 cores.
-- Disk headroom must be watched during compilation (`D:` ~142 GB, `C:` ~8.3 GB).
-- Helium's PGO profile download is part of the unmodified upstream build script for this baseline; it has not yet run.
+- Compile is running; no compiler/linker result has been observed yet. Full Chromium build on 6 cores may take hours.
+- Disk headroom must be watched during compilation (`D:` ~141 GB, `C:` ~8.3 GB).
+- Pending Windows restart is deferred so it does not kill the running build; it only affects deferred installer cleanup.
 
 ## License and signing status
 

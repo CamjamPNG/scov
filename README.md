@@ -2,7 +2,7 @@
 
 A free, open-source Chromium browser for Windows x64, built as a focused fork of [Helium](https://github.com/imputnet/helium). Scov aims to feel instantaneous on ordinary laptops: a minimal floating sidebar, a blank new tab that puts the cursor in the address bar, strong content blocking inherited from Helium, and no telemetry, AI features, or promotional clutter.
 
-> **Status: build in progress (2026-12-22).** The pinned unmodified Helium source tree is unpacked and patched, and source substitution is running. Toolchain setup is complete, but the first compile has not started yet. No browser binary, installer, smoke test, or benchmark exists. Current details are recorded in [BUILD_STATUS.md](BUILD_STATUS.md).
+> **Status: build in progress (2026-12-22).** The pinned unmodified Helium source tree is fully prepared (patched, substituted, versioned, resources copied) and GN generation succeeded. The first compile is now running; no browser binary, installer, smoke test, or benchmark exists yet. Current details are recorded in [BUILD_STATUS.md](BUILD_STATUS.md).
 
 ## What makes Scov different
 
@@ -19,11 +19,11 @@ The full specification is in [docs/Scov_Master_Prompt_v2.md](docs/Scov_Master_Pr
 
 | Area | State |
 | --- | --- |
-| Upstream baseline | Pinned to Helium `0.23.4` / Windows packaging `0.23.4.1` (`a2c0cdd`), Chromium `159.0.8154.112`. Source unpacked and all 466 Helium patches applied. |
-| Build environment | VS 2026 Build Tools `18.13.12514.329` (MSVC `14.52.37025`, ATL/ATLMFC) and Windows SDK `10.0.28000.0` are installed on `D:`; toolchain compile test passed. |
+| Upstream baseline | Pinned to Helium `0.23.4` / Windows packaging `0.23.4.1` (`a2c0cdd`), Chromium `159.0.8154.112`. Source unpacked, all 466 patches applied, substitution completed (1,308 files modified), GN generation succeeded (36,975 targets). |
+| Build environment | VS 2026 Build Tools `18.13.12514.329` (MSVC `14.52.37025`, ATL/ATLMFC) and Windows SDK `10.0.28000.0` with Debugging Tools are installed on `D:`; toolchain compile test passed. |
 | Patches / source changes | Unmodified Helium baseline only. Scov branding assets are in-repo but deferred until the baseline is verified. |
 | Tests / benchmarks | None. |
-| Builds / installers | None. First baseline compile has not started (substitution/versioning/resources/GN next). |
+| Builds / installers | None yet. First baseline compile is running (`autoninja -j 12` for `chrome`, `chromedriver`, `setup`, `mini_installer`). |
 
 Live status is tracked in [BUILD_STATUS.md](BUILD_STATUS.md).
 
