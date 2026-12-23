@@ -1,0 +1,38 @@
+name: Feature request
+description: Suggest an improvement or report a spec gap
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What problem would this solve for everyday browsing?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the behavior you want. Note whether it is already in docs/Scov_Master_Prompt_v2.md and under which priority (P0/P1/P2).
+    validations:
+      required: true
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      options:
+        - P0 (required for a usable browser)
+        - P1 (daily-driver feature)
+        - P2 (optional polish)
+        - Not in spec
+    validations:
+      required: true
+  - type: textarea
+    id: perf
+    attributes:
+      label: Performance and privacy impact
+      description: Could this add startup cost, idle work, memory, network requests, or telemetry? How would it be avoided or measured?
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered

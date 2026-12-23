@@ -1,0 +1,51 @@
+name: Bug report
+description: Report a defect in Scov
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not report security vulnerabilities here. Use a [private security advisory](https://github.com/CamjamPNG/scov/security/advisories/new) instead.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: A clear description of the bug and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Click ...
+        3. See ...
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: Scov build
+      description: Artifact name and commit SHA, or "source run". If no build exists yet, say so.
+      placeholder: Scov-Setup-x64.exe @ abc1234
+    validations:
+      required: true
+  - type: input
+    id: upstream
+    attributes:
+      label: Helium revision
+      placeholder: 0.23.4 (e90dedf)
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Windows version, CPU/GPU, RAM, display scaling, theme, relevant flags or extensions.
+      placeholder: Windows 11 24H2, ..., 125% scaling, system theme
+    validations:
+      required: true
+  - type: textarea
+    id: extras
+    attributes:
+      label: Logs, screenshots, or other context
+      description: Remove personal data and credentials before posting.

@@ -5,13 +5,20 @@ node_modules/
 jspm_packages/
 bower_components/
 
-# Build output
-dist/
-build/
-out/
-release/
+# Build output and packaged artifacts
+/dist/
+/out/
+/release/
 target/
 *.tsbuildinfo
+*.pdb
+*.dmp
+
+# Chromium / Helium local checkout and toolchain
+/src/
+/depot_tools/
+/.cipd/
+/.gclient_entries
 
 # Caches
 .cache/
