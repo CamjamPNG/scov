@@ -334,25 +334,34 @@ def measure_run(browser: Path, profile_dir: Path, settle: float, sample: float, 
             result["error"] = "browser exited or launch timed out"
         elif not close_after:
             time.sleep(settle)
-            before = snapshot_processes()
-            stats = tree_stats(proc.pid, before)
-            cpu_a = stats.pop("cpu_100ns")
-            result.update(stats)
-            start = time.perf_counter()
-            time.sleep(sample)
-            after = snapshot_processes()
-            end_stats = tree_stats(proc.pid, after)
-            cpu_b = end_stats["cpu_100ns"]
-            wall = time.perf_counter() - start
-            if (proc.poll() is not None or not stats["working_set_bytes"]
-                    or any(m["measured_processes"] != m["process_count"] for m in (stats, end_stats))
-                    or set(descendants(proc.pid, before)) != set(descendants(proc.pid, after))
-                    or cpu_a is None or cpu_b is None or cpu_b < cpu_a):
-                result["error"] = "incomplete sample or changed process tree"
-            else:
+            # Child processes can exit during startup. Discard unstable CPU
+            # intervals without relaunching or changing the startup timing.
+            for attempt in range(1, 5):
+                result["sample_attempts"] = attempt
+                before = snapshot_processes()
+                stats = tree_stats(proc.pid, before)
+                cpu_a = stats.pop("cpu_100ns")
+                result.update(stats)
+                start = time.perf_counter()
+                time.sleep(sample)
+                after = snapshot_processes()
+                end_stats = tree_stats(proc.pid, after)
+                cpu_b = end_stats["cpu_100ns"]
+                wall = time.perf_counter() - start
+                if (proc.poll() is not None or not stats["working_set_bytes"]
+                        or any(m["measured_processes"] != m["process_count"] for m in (stats, end_stats))
+                        or set(descendants(proc.pid, before)) != set(descendants(proc.pid, after))
+                        or cpu_a is None or cpu_b is None or cpu_b < cpu_a):
+                    if proc.poll() is not None:
+                        result["error"] = "browser exited during sampling"
+                        break
+                    continue
                 rate = (cpu_b - cpu_a) / 1e7 / wall
                 result["idle_cpu_seconds_per_second"] = rate
                 result["idle_cpu_percent_of_one_core"] = 100 * rate
+                break
+            else:
+                result["error"] = "no complete CPU interval with stable process membership"
     finally:
         result["close_seconds"] = close_browser(proc, hwnd)
         if result["close_seconds"] is None or proc.returncode != 0:
@@ -417,6 +426,7 @@ def main() -> int:
                 "--no-default-browser-check",
                 "--remote-debugging-port=0",
                 *args.extra_arg,
+                "about:blank",
             ],
             "settle_seconds": args.settle,
             "sample_seconds": args.sample,
