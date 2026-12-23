@@ -1,6 +1,6 @@
 # Build Status
 
-Last updated: 2026-12-23 13:23 (local machine time)
+Last updated: 2026-12-23 13:27 (local machine time)
 
 > Verified facts only. A step is marked done only after its output was checked. No baseline compile, installer, smoke test, or benchmark has completed yet.
 
@@ -15,8 +15,9 @@ The local build was interrupted intentionally with Ctrl+C at 18,555 / 77,574 act
 - The [runner probe](https://github.com/CamjamPNG/scov/actions/runs/51253433215) confirmed VS 2026, SDK installation and a 700 MB upload on a standard Windows VM.
 - The [harness check](https://github.com/CamjamPNG/scov/actions/runs/51257487025) restored a small ZIP fixture and passed rendering, DevTools, visible window, shutdown and one fresh/warm measurement pair on preinstalled Google Chrome. An earlier run caught a changing child process set. The benchmark now resamples unstable CPU intervals.
 - The [Helium x64 trial](https://github.com/CamjamPNG/scov/actions/runs/51257530148/job/158331509687) **failed during checkpoint creation**. Stage 1 reached its planned five-hour cutoff (exit 42). The final compiler progress line showed 29,191 / 76,654 actions.
-- 7-Zip read 697,397 of 697,411 files and reported access denied on 14 entries, including Chromium file chooser and FlatBuffers test paths. It produced an incomplete 6,597,273,356-byte ZIP (6.14 GiB) and exited with code 1. The workflow skipped upload. GitHub lists zero artifacts for this run.
-- Stages 2 through 12 were skipped. There is no hosted checkpoint to resume. Full transfer, restore, linking, packaging and Helium validation remain unverified. Before another trial, verify how the archive handles the inaccessible paths and test a restore. See [CI limitations](docs/windows-ci.md).
+- The first trial produced a 6,597,273,356-byte ZIP. The 14 warnings came from seven test symlinks reported twice. No checkpoint was uploaded. Stages 2 through 12 were skipped.
+- [Fix 637d7ca](https://github.com/CamjamPNG/scov/commit/637d7ca) skips only those paths when they are symlinks. Archiving the affected source directories reproduced the failure before the fix and passed afterward. The [hosted fixture](https://github.com/CamjamPNG/scov/actions/runs/51406412825) passed archive and restore checks.
+- The [new hosted trial](https://github.com/CamjamPNG/scov/actions/runs/51406759403) started from Stage 1 on the fixed revision. Full checkpoint transfer and incremental resume remain unverified. See [CI limitations](docs/windows-ci.md).
 
 ## Upstream baseline
 
