@@ -135,19 +135,7 @@ jobs:
         if: steps.run.outputs.finished == 'false'
         shell: pwsh
         run: |
-          $ErrorActionPreference = 'Stop'
-          $seven = (Get-Command 7z -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source)
-          if (-not $seven) { $seven = 'C:\ProgramData\chocolatey\bin\7z.exe' }
-          if (-not (Test-Path $seven)) { throw '7z.exe not found' }
-          Push-Location $env:BUILD_ROOT
-          try {
-            & $seven a -tzip 'D:\scov-build-tree.zip' 'build\src' '-mx=3' '-mtc=on'
-            if ($LASTEXITCODE -ne 0) { throw "7z archive failed with exit code $LASTEXITCODE" }
-          } finally {
-            Pop-Location
-          }
-          $zip = Get-Item 'D:\scov-build-tree.zip'
-          Write-Host "archived bytes=$($zip.Length)"
+          python tools/ci/cloud_stage.py archive --build-root $env:BUILD_ROOT --output D:\scov-build-tree.zip
 
       - name: Upload build tree artifact
         if: steps.run.outputs.finished == 'false'

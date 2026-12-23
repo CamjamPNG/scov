@@ -105,6 +105,27 @@ def clone_upstream(build_root: Path, repo: str, commit: str, submodule_commit: s
     print(f"upstream pinned: {repo}@{head} helium-chromium@{sub_head}", flush=True)
 
 
+# These test-only file symlinks point at directories. Windows 7-Zip
+# cannot read them as files. Keep every regular file and all link targets.
+TEST_LINKS = (
+    Path("build/src/content/test/data/file_chooser/dir_with_dir_symlink/symlink"),
+    *(Path("build/src/third_party/flatbuffers/src/java/src/test/java") / name
+      for name in ("DictionaryLookup", "MyGame", "NamespaceA", "NamespaceC",
+                   "optional_scalars", "union_vector")),
+)
+
+
+def archive_tree(root: Path, output: Path) -> int:
+    if output.exists():
+        raise FileExistsError(output)
+    exclusions = [f"-x!{link}" for link in TEST_LINKS if (root / link).is_symlink()]
+    print(f"Excluding {len(exclusions)} test links", flush=True)
+    _run([find_7z(), "a", "-tzip", str(output.resolve()), str(Path("build/src")),
+          "-mx=3", "-mtc=on", *exclusions], cwd=root)
+    print(f"archived bytes={output.stat().st_size}", flush=True)
+    return 0
+
+
 def restore_artifact(build_root: Path, artifact_dir: Path) -> None:
     zips = sorted(artifact_dir.glob("*.zip"))
     if not zips:
@@ -267,6 +288,11 @@ def cmd_check(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
+
+    archive = sub.add_parser("archive", help="save an incremental build checkpoint")
+    archive.add_argument("--build-root", required=True, type=Path)
+    archive.add_argument("--output", required=True, type=Path)
+    archive.set_defaults(func=lambda args: archive_tree(args.build_root, args.output))
 
     prepare = sub.add_parser("prepare", help="clone pinned upstream and optionally restore a build tree")
     prepare.add_argument("--build-root", required=True, type=Path)
