@@ -1,6 +1,6 @@
 # Build Status
 
-Last updated: 2026-12-23 13:27 (local machine time)
+Last updated: 2026-12-23 14:35 (local machine time)
 
 > Verified facts only. A step is marked done only after its output was checked. No baseline compile, installer, smoke test, or benchmark has completed yet.
 
@@ -18,6 +18,10 @@ The local build was interrupted intentionally with Ctrl+C at 18,555 / 77,574 act
 - The first trial produced a 6,597,273,356-byte ZIP. The 14 warnings came from seven test symlinks reported twice. No checkpoint was uploaded. Stages 2 through 12 were skipped.
 - [Fix 637d7ca](https://github.com/CamjamPNG/scov/commit/637d7ca) skips only those paths when they are symlinks. Archiving the affected source directories reproduced the failure before the fix and passed afterward. The [hosted fixture](https://github.com/CamjamPNG/scov/actions/runs/51406412825) passed archive and restore checks.
 - The [new hosted trial](https://github.com/CamjamPNG/scov/actions/runs/51406759403) started from Stage 1 on the fixed revision. Full checkpoint transfer and incremental resume remain unverified. See [CI limitations](docs/windows-ci.md).
+
+### Distributed compilation experiment
+
+The [separate workflow](https://github.com/CamjamPNG/scov/actions/workflows/windows-accelerated.yml) compiled four small C++ files on four Windows runners. A fifth VM restored all four sccache entries, recorded four hits and zero misses, linked the objects and ran the executable in the [cold test](https://github.com/CamjamPNG/scov/actions/runs/51419768959). In the [repeat test](https://github.com/CamjamPNG/scov/actions/runs/51419792001) all workers skipped compilation and the coordinator again recorded four hits and zero misses. The 11 worker targets exist in the pinned local Ninja graph. Full browser speed, cache hit rate and compatibility with production compile flags remain unmeasured. The baseline trial runs independently.
 
 ## Upstream baseline
 
