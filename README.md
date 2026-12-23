@@ -2,7 +2,7 @@
 
 A free, open-source Chromium browser for Windows x64, built as a focused fork of [Helium](https://github.com/imputnet/helium). Scov aims to feel instantaneous on ordinary laptops: a minimal floating sidebar, a blank new tab that puts the cursor in the address bar, strong content blocking inherited from Helium, and no telemetry, AI features, or promotional clutter.
 
-> **Baseline build in progress (2026-12-23).** Local compilation is paused for shutdown. A [standard Windows runner trial](https://github.com/CamjamPNG/scov/actions/runs/51257530148) is underway. No Helium installer or baseline benchmark has been verified. See [build status](BUILD_STATUS.md) and [Windows CI limits](docs/windows-ci.md).
+> **Baseline build paused (2026-12-23).** Local compilation is paused for shutdown. A [standard Windows runner trial](https://github.com/CamjamPNG/scov/actions/runs/51257530148) stopped before checkpoint upload because 7-Zip could not read 14 entries. No Helium installer or baseline benchmark has been verified. See [build status](BUILD_STATUS.md) and [Windows CI limits](docs/windows-ci.md).
 
 ## What makes Scov different
 
