@@ -49,5 +49,6 @@ if ($Task -eq 'probe' -and $Shard -eq 'all' -and $hits -ne 4) { throw 'Expected 
 if ($Shard -ne 'all') {
     if (!$writes) { throw 'No cacheable output was produced' }
     $bytes = (Get-ChildItem $env:SCCACHE_DIR -File -Recurse -Force | Measure-Object Length -Sum).Sum
-    if (!$bytes -or $bytes -gt 1536MB) { throw "Unexpected worker cache size $bytes" }
+    $limit = if ($Task -eq 'probe') { 8MB } else { 1GB }
+    if (!$bytes -or $bytes -gt $limit) { throw "Unexpected worker cache size $bytes" }
 }

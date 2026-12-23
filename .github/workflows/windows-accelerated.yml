@@ -27,7 +27,7 @@ jobs:
           used=$(gh api "repos/$GITHUB_REPOSITORY/actions/cache/usage" --jq .active_caches_size_in_bytes)
           [[ "$used" =~ ^[0-9]+$ ]]
           reserve=100000000
-          if [[ "$MODE" == build ]]; then reserve=7000000000; fi
+          if [[ "$MODE" == build ]]; then reserve=4700000000; fi
           if (( used + reserve > 9900000000 )); then
             echo 'Insufficient free cache allowance for cold workers'
             exit 1

@@ -46,7 +46,8 @@ jobs:
     env:
       SHARD: ${{ inputs.shard }}
       SCCACHE_DIR: D:\scov-objects
-      SCCACHE_CACHE_SIZE: ${{ inputs.shard == 'all' && '8G' || '1400M' }}
+      SCCACHE_IDLE_TIMEOUT: '0'
+      SCCACHE_CACHE_SIZE: ${{ inputs.shard == 'all' && '8G' || '960M' }}
     outputs:
       finished: ${{ steps.run.outputs.finished }}
     steps:
