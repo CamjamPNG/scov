@@ -1,6 +1,6 @@
 # Build Status
 
-Last updated: 2026-12-23 00:37 (local machine time)
+Last updated: 2026-12-23 00:39 (local machine time)
 
 > Verified facts only. A step is marked done only after its output was checked. No baseline compile, installer, smoke test, or benchmark has completed yet.
 
@@ -14,7 +14,7 @@ At 52 minutes, the local log showed 17,160 actions against a changing estimate o
 
 - The [runner probe](https://github.com/CamjamPNG/scov/actions/runs/51253433215) confirmed VS 2026, SDK installation and a 700 MB upload on a standard Windows VM.
 - The [harness check](https://github.com/CamjamPNG/scov/actions/runs/51257487025) restored a small ZIP fixture and passed rendering, DevTools, visible window, shutdown and one fresh/warm measurement pair on preinstalled Google Chrome. An earlier run caught a changing child process set. The benchmark now resamples unstable CPU intervals.
-- The [Helium x64 trial](https://github.com/CamjamPNG/scov/actions/runs/51257530148) is in progress. Full checkpoint transfer, incremental resume, linking and packaging remain unverified. See [feasibility and limitations](docs/windows-ci.md). No self-hosted runner or release publishing is enabled.
+- The [Helium x64 trial](https://github.com/CamjamPNG/scov/actions/runs/51257530148) passed SDK installation, Python setup and revision checks and entered the upstream build step. Full checkpoint transfer, incremental resume, linking and packaging remain unverified. See [feasibility and limitations](docs/windows-ci.md). No self-hosted runner or release publishing is enabled.
 
 ## Upstream baseline
 
