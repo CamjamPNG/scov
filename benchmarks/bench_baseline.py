@@ -248,7 +248,8 @@ def devtools_ready(profile_dir: Path) -> tuple[bool, int | None]:
         return False, None
     try:
         lines = port_file.read_text(encoding="utf-8", errors="ignore").splitlines()
-        return True, int(lines[0]) if lines else None
+        port = int(lines[0]) if lines else 0
+        return (True, port) if 0 < port <= 65535 else (False, None)
     except (OSError, ValueError):
         return False, None
 
@@ -284,7 +285,9 @@ def launch_browser(browser: Path, profile_dir: Path, extra_args: list[str], wait
         "--no-default-browser-check",
         "--remote-debugging-port=0",
         *extra_args,
+        "about:blank",
     ]
+    (profile_dir / "DevToolsActivePort").unlink(missing_ok=True)
     t0 = time.perf_counter()
     proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     window_seconds = None
@@ -322,58 +325,38 @@ def launch_browser(browser: Path, profile_dir: Path, extra_args: list[str], wait
 def measure_run(browser: Path, profile_dir: Path, settle: float, sample: float, wait_timeout: float,
                 extra_args: list[str], close_after: bool) -> dict:
     result: dict = {"profile": str(profile_dir)}
-    if close_after:
-        launched = launch_browser(browser, profile_dir, extra_args, wait_timeout)
-        result["window_seconds"] = launched["window_seconds"]
-        result["cdp_seconds"] = launched["cdp_seconds"]
-        result["window_title"] = launched["window_title"]
-        result["browser_pid"] = launched["proc"].pid
-        close_browser(launched["proc"], launched["hwnd"])
-        result["closed_after_launch"] = True
-        return result
-
     launched = launch_browser(browser, profile_dir, extra_args, wait_timeout)
-    proc: subprocess.Popen = launched["proc"]
-    hwnd = launched["hwnd"]
-    result.update(
-        {
-            "window_seconds": launched["window_seconds"],
-            "cdp_seconds": launched["cdp_seconds"],
-            "window_title": launched["window_title"],
-            "browser_pid": proc.pid,
-            "cdp_port": launched["cdp_port"],
-        }
-    )
-    if proc.poll() is not None or hwnd is None:
-        result["error"] = "browser exited or produced no visible main window"
-        result["returncode"] = proc.poll()
-        close_browser(proc, hwnd)
-        return result
-
-    time.sleep(settle)
-    procs = snapshot_processes()
-    stats_a = tree_stats(proc.pid, procs)
-    result["process_count"] = stats_a["process_count"]
-    result["measured_processes"] = stats_a["measured_processes"]
-    result["working_set_bytes"] = stats_a["working_set_bytes"]
-    result["private_bytes"] = stats_a["private_bytes"]
-    result["commit_bytes"] = stats_a["commit_bytes"]
-
-    wall_a = time.perf_counter()
-    procs = snapshot_processes()
-    cpu_a = tree_stats(proc.pid, procs)["cpu_100ns"]
-    time.sleep(sample)
-    procs = snapshot_processes()
-    cpu_b = tree_stats(proc.pid, procs)["cpu_100ns"]
-    wall = time.perf_counter() - wall_a
-    if cpu_a is not None and cpu_b is not None and wall > 0:
-        cpu_seconds = (cpu_b - cpu_a) / 1e7
-        result["idle_cpu_seconds_per_second"] = cpu_seconds / wall
-        result["idle_cpu_percent_of_one_core"] = 100.0 * cpu_seconds / wall
-    else:
-        result["idle_cpu_seconds_per_second"] = None
-
-    result["close_seconds"] = close_browser(proc, hwnd)
+    proc = launched.pop("proc")
+    hwnd = launched.pop("hwnd")
+    result.update(launched, browser_pid=proc.pid)
+    try:
+        if proc.poll() is not None or not hwnd or not launched["cdp_port"]:
+            result["error"] = "browser exited or launch timed out"
+        elif not close_after:
+            time.sleep(settle)
+            before = snapshot_processes()
+            stats = tree_stats(proc.pid, before)
+            cpu_a = stats.pop("cpu_100ns")
+            result.update(stats)
+            start = time.perf_counter()
+            time.sleep(sample)
+            after = snapshot_processes()
+            end_stats = tree_stats(proc.pid, after)
+            cpu_b = end_stats["cpu_100ns"]
+            wall = time.perf_counter() - start
+            if (proc.poll() is not None or not stats["working_set_bytes"]
+                    or any(m["measured_processes"] != m["process_count"] for m in (stats, end_stats))
+                    or set(descendants(proc.pid, before)) != set(descendants(proc.pid, after))
+                    or cpu_a is None or cpu_b is None or cpu_b < cpu_a):
+                result["error"] = "incomplete sample or changed process tree"
+            else:
+                rate = (cpu_b - cpu_a) / 1e7 / wall
+                result["idle_cpu_seconds_per_second"] = rate
+                result["idle_cpu_percent_of_one_core"] = 100 * rate
+    finally:
+        result["close_seconds"] = close_browser(proc, hwnd)
+        if result["close_seconds"] is None or proc.returncode != 0:
+            result.setdefault("error", "unclean shutdown")
     return result
 
 
@@ -404,6 +387,8 @@ def main() -> int:
     parser.add_argument("--extra-arg", action="append", default=[], help="Extra browser argument (repeatable)")
     parser.add_argument("--out", type=Path, help="JSON output path (default under work-dir)")
     args = parser.parse_args()
+    if args.runs < 1 or args.sample <= 0 or args.wait_timeout <= 0 or args.settle < 0:
+        parser.error("invalid run count or measurement duration")
 
     browser = args.browser.resolve()
     if not browser.is_file():
@@ -458,7 +443,7 @@ def main() -> int:
 
         warm_dir = args.work_dir / "profiles" / f"{args.label}-warm-{uuid.uuid4().hex[:8]}"
         init = measure_run(browser, warm_dir, 0.0, 0.0, args.wait_timeout, args.extra_arg, close_after=True)
-        if init.get("window_seconds") is None:
+        if init.get("error"):
             print(f"[warm {i + 1}/{args.runs}] init launch failed: {init}", flush=True)
             doc["runs"]["warm"].append({"run": i + 1, "error": "init launch failed", "init": init})
         else:
@@ -472,7 +457,7 @@ def main() -> int:
 
     summary: dict = {}
     for mode in ("fresh", "warm"):
-        runs = doc["runs"][mode]
+        runs = [r for r in doc["runs"][mode] if not r.get("error")]
         summary[mode] = {
             "window_seconds": summarize("window_seconds", [r.get("window_seconds") for r in runs]),
             "cdp_seconds": summarize("cdp_seconds", [r.get("cdp_seconds") for r in runs]),
@@ -488,7 +473,7 @@ def main() -> int:
     out_path.write_text(json.dumps(doc, indent=2), encoding="utf-8")
     print(f"wrote {out_path}")
     print(json.dumps(summary, indent=2))
-    return 0
+    return int(any(r.get("error") for group in doc["runs"].values() for r in group))
 
 
 if __name__ == "__main__":

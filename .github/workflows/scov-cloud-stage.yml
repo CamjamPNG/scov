@@ -1,0 +1,182 @@
+name: Scov cloud build stage (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      stage:
+        description: Human-readable stage number for logs
+        required: true
+        type: number
+      from_artifact:
+        description: Restore the build tree uploaded by the previous stage
+        required: true
+        type: boolean
+      compile_jobs:
+        description: Parallel compile jobs
+        required: true
+        type: string
+    outputs:
+      finished:
+        description: "'true' when the upstream build completed on this stage"
+        value: ${{ jobs.stage.outputs.finished }}
+
+permissions:
+  contents: read
+
+env:
+  UPSTREAM_REPO: imputnet/helium-windows
+  UPSTREAM_COMMIT: a2c0cdd211aee6263fe5c26de1af7702d48d2a2a
+  HELIUM_CHROMIUM_COMMIT: e90dedf85ec38c4fdf6baf7374faedf627c8c736
+  BUILD_ROOT: D:\helium-windows
+  # Keep the compile budget under the 6-hour hosted job cap so the build tree
+  # can be archived (7z) and uploaded before GitHub terminates the job.
+  STAGE_BUDGET_HOURS: '5.0'
+
+jobs:
+  stage:
+    name: Stage ${{ inputs.stage }}
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 360
+    outputs:
+      finished: ${{ steps.run.outputs.finished }}
+    steps:
+      - name: Record job start
+        id: clock
+        shell: pwsh
+        run: |
+          "job_started=$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())" >> $env:GITHUB_OUTPUT
+
+      - name: Checkout automation repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+
+      - name: Install Windows SDK 10.0.28000.0
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $header = "${env:ProgramFiles(x86)}\Windows Kits\10\Include\10.0.28000.0\um\Windows.h"
+          if (Test-Path $header) {
+            Write-Host 'Windows SDK 10.0.28000.0 already installed.'
+            exit 0
+          }
+          Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/?linkid=2370315' -OutFile "$env:RUNNER_TEMP\winsdksetup.exe"
+          $installer = Start-Process "$env:RUNNER_TEMP\winsdksetup.exe" -ArgumentList '/quiet', '/norestart', '/features', '+' -Wait -PassThru
+          if ($installer.ExitCode -notin @(0, 3010)) {
+            throw "Windows SDK installation failed with exit code $($installer.ExitCode)"
+          }
+          if (-not (Test-Path $header)) {
+            throw 'Windows SDK 10.0.28000.0 headers not found after installation'
+          }
+
+      - name: Install Python dependencies
+        shell: pwsh
+        run: |
+          git config --global core.longpaths true
+          if ((Get-PSDrive D).Free -lt 100GB) { throw 'Insufficient D drive space' }
+          if (!(Get-Command python3.exe -ErrorAction SilentlyContinue) -or
+              (Get-Command python3.exe).Source -like '*WindowsApps*') {
+            $python = (Get-Command python.exe).Source
+            Copy-Item $python (Join-Path (Split-Path $python) python3.exe)
+          }
+          python -m pip install --disable-pip-version-check Pillow==12.2.0
+
+      - name: Restore build tree from previous stage
+        if: ${{ inputs.from_artifact }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: scov-cloud-build-tree
+          path: D:\scov-artifact
+
+      - name: Prepare pinned upstream checkout and restore build tree
+        shell: pwsh
+        env:
+          FROM_ARTIFACT: ${{ inputs.from_artifact }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $cliArgs = @(
+            'tools/ci/cloud_stage.py', 'prepare',
+            '--build-root', $env:BUILD_ROOT,
+            '--upstream-repo', $env:UPSTREAM_REPO,
+            '--upstream-commit', $env:UPSTREAM_COMMIT,
+            '--submodule-commit', $env:HELIUM_CHROMIUM_COMMIT,
+            '--artifact-dir', 'D:\scov-artifact'
+          )
+          if ($env:FROM_ARTIFACT -eq 'true') { $cliArgs += '--from-artifact' }
+          python @cliArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run build stage
+        id: run
+        shell: pwsh
+        env:
+          JOB_STARTED: ${{ steps.clock.outputs.job_started }}
+          COMPILE_JOBS: ${{ inputs.compile_jobs }}
+        run: |
+          python tools/ci/cloud_stage.py run --build-root $env:BUILD_ROOT --started-at $env:JOB_STARTED --jobs $env:COMPILE_JOBS --budget-hours $env:STAGE_BUDGET_HOURS
+          $code = $LASTEXITCODE
+          if ($code -eq 0) {
+            "finished=true" >> $env:GITHUB_OUTPUT
+          } elseif ($code -eq 42) {
+            "finished=false" >> $env:GITHUB_OUTPUT
+          } else {
+            throw "Build stage failed with exit code $code"
+          }
+          # pwsh otherwise propagates the upstream checkpoint exit code.
+          exit 0
+
+      - name: Archive unfinished build tree
+        if: steps.run.outputs.finished == 'false'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $seven = (Get-Command 7z -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source)
+          if (-not $seven) { $seven = 'C:\ProgramData\chocolatey\bin\7z.exe' }
+          if (-not (Test-Path $seven)) { throw '7z.exe not found' }
+          Push-Location $env:BUILD_ROOT
+          try {
+            & $seven a -tzip 'D:\scov-build-tree.zip' 'build\src' '-mx=3' '-mtc=on'
+            if ($LASTEXITCODE -ne 0) { throw "7z archive failed with exit code $LASTEXITCODE" }
+          } finally {
+            Pop-Location
+          }
+          $zip = Get-Item 'D:\scov-build-tree.zip'
+          Write-Host "archived bytes=$($zip.Length)"
+
+      - name: Upload build tree artifact
+        if: steps.run.outputs.finished == 'false'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: scov-cloud-build-tree
+          path: D:\scov-build-tree.zip
+          retention-days: 1
+          compression-level: 0
+          overwrite: true
+          if-no-files-found: error
+
+      - name: Check the browser and measure five fresh and warm launches
+        if: steps.run.outputs.finished == 'true'
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:BUILD_ROOT 'build\src\out\Default'
+          python tools/ci/smoke_test.py --chrome "$out\chrome.exe" --require-window --output results/smoke.json
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python benchmarks/bench_baseline.py --browser "$out\chrome.exe" --label helium-0.23.4.1-hosted --out results/bench.json
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item "$out\mini_installer.exe" results
+          (Get-FileHash results/mini_installer.exe).Hash | Set-Content results/sha256.txt
+
+      - name: Save unsigned baseline for evaluation
+        if: steps.run.outputs.finished == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: helium-x64-evaluation
+          path: results/
+          retention-days: 4
+          if-no-files-found: error

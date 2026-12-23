@@ -1,0 +1,110 @@
+name: Windows x64 baseline trial
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency:
+  group: windows-baseline
+  cancel-in-progress: false
+
+jobs:
+  stage1:
+    if: github.ref == 'refs/heads/main' && github.repository == 'CamjamPNG/scov' && github.event.repository.private == false
+    uses: ./.github/workflows/scov-cloud-stage.yml
+    with:
+      stage: 1
+      from_artifact: false
+      compile_jobs: '4'
+  stage2:
+    needs: stage1
+    if: needs.stage1.outputs.finished == 'false'
+    uses: ./.github/workflows/scov-cloud-stage.yml
+    with:
+      stage: 2
+      from_artifact: true
+      compile_jobs: '4'
+  stage3:
+    needs: stage2
+    if: needs.stage2.outputs.finished == 'false'
+    uses: ./.github/workflows/scov-cloud-stage.yml
+    with:
+      stage: 3
+      from_artifact: true
+      compile_jobs: '4'
+  stage4:
+    needs: stage3
+    if: needs.stage3.outputs.finished == 'false'
+    uses: ./.github/workflows/scov-cloud-stage.yml
+    with:
+      stage: 4
+      from_artifact: true
+      compile_jobs: '4'
+  stage5:
+    needs: stage4
+    if: needs.stage4.outputs.finished == 'false'
+    uses: ./.github/workflows/scov-cloud-stage.yml
+    with:
+      stage: 5
+      from_artifact: true
+      compile_jobs: '4'
+  stage6:
+    needs: stage5
+    if: needs.stage5.outputs.finished == 'false'
+    uses: ./.github/workflows/scov-cloud-stage.yml
+    with:
+      stage: 6
+      from_artifact: true
+      compile_jobs: '4'
+  stage7:
+    needs: stage6
+    if: needs.stage6.outputs.finished == 'false'
+    uses: ./.github/workflows/scov-cloud-stage.yml
+    with:
+      stage: 7
+      from_artifact: true
+      compile_jobs: '4'
+  stage8:
+    needs: stage7
+    if: needs.stage7.outputs.finished == 'false'
+    uses: ./.github/workflows/scov-cloud-stage.yml
+    with:
+      stage: 8
+      from_artifact: true
+      compile_jobs: '4'
+  stage9:
+    needs: stage8
+    if: needs.stage8.outputs.finished == 'false'
+    uses: ./.github/workflows/scov-cloud-stage.yml
+    with:
+      stage: 9
+      from_artifact: true
+      compile_jobs: '4'
+  stage10:
+    needs: stage9
+    if: needs.stage9.outputs.finished == 'false'
+    uses: ./.github/workflows/scov-cloud-stage.yml
+    with:
+      stage: 10
+      from_artifact: true
+      compile_jobs: '4'
+  stage11:
+    needs: stage10
+    if: needs.stage10.outputs.finished == 'false'
+    uses: ./.github/workflows/scov-cloud-stage.yml
+    with:
+      stage: 11
+      from_artifact: true
+      compile_jobs: '4'
+  stage12:
+    needs: stage11
+    if: needs.stage11.outputs.finished == 'false'
+    uses: ./.github/workflows/scov-cloud-stage.yml
+    with:
+      stage: 12
+      from_artifact: true
+      compile_jobs: '4'
+  exhausted:
+    needs: stage12
+    if: needs.stage12.outputs.finished == 'false'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo 'Build exceeded twelve stages' && exit 1
