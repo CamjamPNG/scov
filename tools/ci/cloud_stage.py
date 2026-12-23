@@ -160,6 +160,14 @@ def cmd_prepare(args: argparse.Namespace) -> int:
     return 0
 
 
+SHARDS = {
+    "graphics": ("skia", "angle_common"),
+    "media": ("libvpx", "libyuv", "opus"),
+    "engine": ("v8_base_without_compiler",),
+    "core": ("base", "libxml", "libpng", "libjpeg", "libwebp"),
+}
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     build_root = Path(args.build_root).resolve()
     for rel in ("build.py", "scripts/gn.py", "scripts/__init__.py"):
@@ -196,6 +204,13 @@ def cmd_run(args: argparse.Namespace) -> int:
     sys.path.insert(0, str(build_root))
 
     import build as upstream_build  # noqa: E402  (pinned upstream module)
+
+    if args.shard:
+        if not shutil.which("sccache") or upstream_build.remoteexec.enabled():
+            raise RuntimeError("worker requires local sccache and no remote execution")
+        # Siso owns the dependency graph on each worker. Only compiler cache
+        # entries cross machines, never partial Ninja graphs or linked outputs.
+        upstream_build.gn.RELEASE_TARGETS = SHARDS[args.shard]
 
     upstream_build._CI_STAGE_SECONDS = budget_hours * 3600
 
@@ -308,6 +323,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--started-at", required=True, type=int)
     run.add_argument("--jobs", required=True)
     run.add_argument("--budget-hours", required=True)
+    run.add_argument("--shard", choices=SHARDS)
     run.set_defaults(func=cmd_run)
 
     check = sub.add_parser("check", help="validate stage configuration without building")

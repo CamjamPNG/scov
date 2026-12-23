@@ -3,6 +3,12 @@ name: Scov cloud build stage (reusable)
 on:
   workflow_call:
     inputs:
+      acceleration:
+        type: string
+        default: 'off'
+      shard:
+        type: string
+        default: all
       stage:
         description: Human-readable stage number for logs
         required: true
@@ -37,6 +43,10 @@ jobs:
     name: Stage ${{ inputs.stage }}
     runs-on: windows-2025-vs2026
     timeout-minutes: 360
+    env:
+      SHARD: ${{ inputs.shard }}
+      SCCACHE_DIR: D:\scov-objects
+      SCCACHE_CACHE_SIZE: ${{ inputs.shard == 'all' && '8G' || '1400M' }}
     outputs:
       finished: ${{ steps.run.outputs.finished }}
     steps:
@@ -52,12 +62,66 @@ jobs:
           persist-credentials: false
           fetch-depth: 1
 
+      - name: Install pinned compiler cache
+        if: inputs.acceleration != 'off'
+        shell: pwsh
+        run: |
+          ./tools/ci/compiler_cache.ps1 install $env:SHARD
+          "CACHE_KEY=scov-v1-${{ inputs.acceleration }}-$env:UPSTREAM_COMMIT-$env:HELIUM_CHROMIUM_COMMIT-${{ hashFiles('tools/ci/compiler_cache.ps1', 'tools/ci/cloud_stage.py', '.github/workflows/scov-cloud-stage.yml') }}" >> $env:GITHUB_ENV
+
+      - name: Restore worker compiler objects
+        id: worker
+        if: inputs.acceleration != 'off' && inputs.shard != 'all'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ${{ env.SCCACHE_DIR }}
+          key: ${{ env.CACHE_KEY }}-${{ inputs.shard }}
+
+      - name: Restore graphics compiler objects
+        id: graphics
+        if: inputs.acceleration != 'off' && inputs.shard == 'all'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ${{ env.SCCACHE_DIR }}
+          key: ${{ env.CACHE_KEY }}-graphics
+
+      - name: Restore engine compiler objects
+        id: engine
+        if: inputs.acceleration != 'off' && inputs.shard == 'all'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ${{ env.SCCACHE_DIR }}
+          key: ${{ env.CACHE_KEY }}-engine
+
+      - name: Restore media compiler objects
+        id: media
+        if: inputs.acceleration != 'off' && inputs.shard == 'all'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ${{ env.SCCACHE_DIR }}
+          key: ${{ env.CACHE_KEY }}-media
+
+      - name: Restore core compiler objects
+        id: core
+        if: inputs.acceleration != 'off' && inputs.shard == 'all'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ${{ env.SCCACHE_DIR }}
+          key: ${{ env.CACHE_KEY }}-core
+
+      - name: Compile test objects or verify cross-runner hits
+        if: inputs.acceleration == 'probe' && steps.worker.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: ./tools/ci/compiler_cache.ps1 probe $env:SHARD
+
       - name: Set up Python 3.12
+        if: inputs.acceleration != 'probe' && steps.worker.outputs.cache-hit != 'true'
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.12'
 
       - name: Install Windows SDK 10.0.28000.0
+        if: inputs.acceleration != 'probe' && steps.worker.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -76,6 +140,7 @@ jobs:
           }
 
       - name: Install Python dependencies
+        if: inputs.acceleration != 'probe' && steps.worker.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
           git config --global core.longpaths true
@@ -95,6 +160,7 @@ jobs:
           path: D:\scov-artifact
 
       - name: Prepare pinned upstream checkout and restore build tree
+        if: inputs.acceleration != 'probe' && steps.worker.outputs.cache-hit != 'true'
         shell: pwsh
         env:
           FROM_ARTIFACT: ${{ inputs.from_artifact }}
@@ -113,13 +179,16 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Run build stage
+        if: inputs.acceleration != 'probe' && steps.worker.outputs.cache-hit != 'true'
         id: run
         shell: pwsh
         env:
           JOB_STARTED: ${{ steps.clock.outputs.job_started }}
           COMPILE_JOBS: ${{ inputs.compile_jobs }}
         run: |
-          python tools/ci/cloud_stage.py run --build-root $env:BUILD_ROOT --started-at $env:JOB_STARTED --jobs $env:COMPILE_JOBS --budget-hours $env:STAGE_BUDGET_HOURS
+          $workerArgs = @()
+          if ($env:SHARD -ne 'all') { $workerArgs = @('--shard', $env:SHARD) }
+          python tools/ci/cloud_stage.py run @workerArgs --build-root $env:BUILD_ROOT --started-at $env:JOB_STARTED --jobs $env:COMPILE_JOBS --budget-hours $env:STAGE_BUDGET_HOURS
           $code = $LASTEXITCODE
           if ($code -eq 0) {
             "finished=true" >> $env:GITHUB_OUTPUT
@@ -131,14 +200,29 @@ jobs:
           # pwsh otherwise propagates the upstream checkpoint exit code.
           exit 0
 
+      - name: Record compiler reuse and stop the cache server
+        if: inputs.acceleration == 'build' && steps.worker.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $argsFile = Join-Path $env:BUILD_ROOT 'build\src\out\Default\args.gn'
+          if (!(Select-String -Path $argsFile -SimpleMatch 'cc_wrapper = "sccache"')) { throw 'Missing compiler wrapper' }
+          ./tools/ci/compiler_cache.ps1 stats $env:SHARD
+
+      - name: Persist worker objects for this revision
+        if: inputs.acceleration != 'off' && inputs.shard != 'all' && steps.worker.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ${{ env.SCCACHE_DIR }}
+          key: ${{ env.CACHE_KEY }}-${{ inputs.shard }}
+
       - name: Archive unfinished build tree
-        if: steps.run.outputs.finished == 'false'
+        if: inputs.shard == 'all' && steps.run.outputs.finished == 'false'
         shell: pwsh
         run: |
           python tools/ci/cloud_stage.py archive --build-root $env:BUILD_ROOT --output D:\scov-build-tree.zip
 
       - name: Upload build tree artifact
-        if: steps.run.outputs.finished == 'false'
+        if: inputs.shard == 'all' && steps.run.outputs.finished == 'false'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: scov-cloud-build-tree
@@ -149,7 +233,7 @@ jobs:
           if-no-files-found: error
 
       - name: Check the browser and measure five fresh and warm launches
-        if: steps.run.outputs.finished == 'true'
+        if: inputs.shard == 'all' && steps.run.outputs.finished == 'true'
         shell: pwsh
         run: |
           $out = Join-Path $env:BUILD_ROOT 'build\src\out\Default'
@@ -161,7 +245,7 @@ jobs:
           (Get-FileHash results/mini_installer.exe).Hash | Set-Content results/sha256.txt
 
       - name: Save unsigned baseline for evaluation
-        if: steps.run.outputs.finished == 'true'
+        if: inputs.shard == 'all' && steps.run.outputs.finished == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: helium-x64-evaluation
